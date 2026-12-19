@@ -29,6 +29,39 @@ pip install yara-python              # 可选:啟用 YARA 规则桥
 python3 -m pytest tests/ -q          # 全绿是: 25 passed, 2 skipped(跳过项是 live Ghidra + live cve-bin-tool 测试)
 ```
 
+### 坑:Debian/Ubuntu 的 externally-managed-environment
+
+在 Debian 12 / Ubuntu 23.04+ 的系统 `python3` 上直接 `pip install -e .`(或
+`pip install capstone pyelftools`)会报 `error: externally-managed-environment`
+(PEP 668),安装被拒绝但不中断——如果当时没注意这条报错,`service/` 用
+`exec.Command("python3", ...)` 直接 shell 出去跑分析时就会在实际用到的地方
+报 `ModuleNotFoundError: No module named 'elftools'`(或 `'capstone'`),而不是
+在安装步骤就暴露出来。两条路都能修:
+
+```bash
+# 方式一(有发行版包就用这个,不受 PEP 668 限制):
+apt-get install -y python3-pyelftools python3-capstone   # cve-bin-tool 没有 apt 包,走方式二
+
+# 方式二(本机生产环境实际用的办法,因为 cve-bin-tool 没有 apt 包):venv
+# + --system-site-packages(继承方式一装的系统级 capstone/pyelftools/
+# cryptography/Pillow,venv 里只需单独装 cve-bin-tool),再让
+# service/start.sh 把这个 venv 的 bin/ 目录放到 PATH 最前面——
+# service/*.go 里都是裸 `exec.Command("python3", ...)`,靠 PATH 解析,
+# 不会自动找 venv,所以必须这样显式把它排到前面:
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -e .          # 装 ifda 自己 + capstone/pyelftools/cve-bin-tool/...
+.venv/bin/pip install gsutil        # 见下面 cve-bin-tool 的 OSV 坑
+# start.sh: PATH="$(pwd)/.venv/bin:$PATH" ./ifda-service ...
+```
+
+OSV 数据源内部用 `gsutil` 命令行工具(走 PATH 查找,不是 Python 包导入)列 GCS 桶内容;
+装了 `cve-bin-tool` 但没装 `gsutil` 可执行文件时,`cve-bin-tool -u now`(或 `daily` 到期
+触发的自动刷新)会在 OSV 这一步直接 `FileNotFoundError: gsutil`——而且是在
+`asyncio.gather()` 里跑的,NVD/RedHat 这些本该独立成功的源也会被一起拖死,不是优雅降级成
+"OSV 没有数据"那么温和。pip 包 `gsutil` 自带这个命令行入口,装进同一个 venv 的 `bin/` 里即可
+(见上面的 `pip install gsutil`);换了别的虚拟环境要记得同样装一份,否则等 24 小时缓存过期后
+下一次自动刷新会原样复现这个问题。
+
 `cve-bin-tool` 首次在一台机器上运行会下载/更新本地 CVE 数据库
 (NVD + OSV + RedHat + GitLab Advisory + Curl,压缩后 1GB+),需要联网,耗时可能
 到几分钟甚至更久,视网络状况而定;之后每次分析只查询本地缓存
@@ -36,6 +69,16 @@ python3 -m pytest tests/ -q          # 全绿是: 25 passed, 2 skipped(跳过项
 
 ```bash
 cve-bin-tool -u now -n json --disable-version-check /bin/true   # 触发一次数据库同步
+```
+
+首次全量回填(NVD 这块走官方 API 可能要大半天)用 `scripts/bootstrap_nvd_cache.py`(从
+GitHub 镜像拉 NVD API 2.0 快照,几分钟级)。之后要保持更新,用 `scripts/sync_vuln_db.py`——
+包一层 `cve-bin-tool -u now` 的增量刷新(NVD 按"上次同步之后改动过的 CVE"做增量查询,不是
+每次全量重下),同一个解释器 import 不到 `cve_bin_tool` 时会自动找一个能 import 到的重新
+执行(见该脚本 docstring),可以直接扔进 cron:
+
+```bash
+python3 scripts/sync_vuln_db.py --mode daily   # 24 小时内同步过就跳过,适合定期任务
 ```
 
 单元测试默认不会调用真正的 `cve-bin-tool`(`tests/conftest.py` 设置了

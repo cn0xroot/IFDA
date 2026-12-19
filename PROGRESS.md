@@ -1,9 +1,33 @@
 # 开发进度 — IFDA(IoT Firmware Deep Analysis)
 
 > 配套需求文档:[`firmware-analysis-requirements.md`](firmware-analysis-requirements.md)
-> 最近更新:2026-09-16
+> 最近更新:2026-12-18
 
 ## 0. 变更记录
+
+- **2026-12-18 — v4.5(`ifda.__version__` 保持 2.8.0 不变):大型剥离符号二进制反汇编卡死,
+  以及 cve-bin-tool 运维环境的两个坑。**
+
+  **反汇编阶段卡死**:`disasm.py` 的 `_read_vaddr()` 每次查一个虚拟地址都要重新
+  `iter_sections()` 再 `sec.data()`——pyelftools 这两个调用都不缓存,前者重新解析一遍段表,
+  后者把整个段从文件里重新读出来。这个函数在 `disassemble()` 里按函数粒度调用(默认上限
+  `max_funcs=4000`),PC 相对字面量加载(`_ArmResolver`)又会再调用一次,对一个剥离符号、
+  高度碎片化的大型二进制(例如 100+MB 的 Node/V8 可执行文件)意味着同一个几 MB 的 `.text`
+  段被重复读取几千次——py-spy 实测卡在 pyelftools 的 struct 解析里能卡到分钟级,是这类二进制
+  反汇编耗时的主要来源。现在把段数据(地址、大小、字节内容)缓存在 `ELFFile` 实例自己身上,
+  一个二进制在一次 `disassemble()` 调用里只解析一次段表。
+
+  **cve-bin-tool 运维环境**:Debian 12 / Ubuntu 23.04+ 的系统 `python3` 直接
+  `pip install capstone pyelftools`(或 `pip install -e .`)会被 PEP 668 的
+  `externally-managed-environment` 拒绝,但不中断——不留意这条报错的话,`service/` 用
+  `exec.Command("python3", ...)` 实际跑分析时才会报 `ModuleNotFoundError`,而不是在安装步骤
+  暴露。另外 cve-bin-tool 的 OSV 数据源靠 PATH 查找 `gsutil` 可执行文件(不是 Python 包导入),
+  只装了 cve-bin-tool 没装 gsutil 的话,`cve-bin-tool -u now` 会在 OSV 这一步直接
+  `FileNotFoundError: gsutil`,而且是在 `asyncio.gather()` 里跑的,会连累 NVD/RedHat 这些本该
+  独立成功的源一起失败。两个坑都已经写进 `ENVIRONMENT.md`,生产环境改用 `venv
+  --system-site-packages` + 把这个 venv 的 `bin/` 排到 `PATH` 最前面(`service/start.sh`)来
+  解决;新增 `scripts/sync_vuln_db.py` 作为 cve-bin-tool 增量刷新(`-u now`)的日常同步包装,
+  可以直接扔进 cron。
 
 - **2026-09-16 — v4.3(`ifda.__version__` 2.7.0 → 2.8.0):网页界面的信息架构、列表密度与
   文字对比度。**

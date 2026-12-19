@@ -576,12 +576,28 @@ def _iter_arm_insns(md_arm, md_thumb, code: bytes, start: int,
 
 
 def _read_vaddr(elf: ELFFile, vaddr: int, size: int) -> bytes:
-    for sec in elf.iter_sections():
-        sh_addr = sec["sh_addr"]
-        sh_size = sec["sh_size"]
-        if sh_addr and sh_addr <= vaddr < sh_addr + sh_size and sec["sh_type"] != "SHT_NOBITS":
+    # Cached on the ELFFile instance itself (one per binary, lives for the
+    # whole `disassemble()` call): pyelftools' own iter_sections()/Section.data()
+    # cache nothing, each re-parsing the section header table from the stream
+    # and re-reading the full section bytes from disk. Called once per
+    # function range here (up to `max_funcs`, by default 4000) plus once per
+    # pc-relative literal load in _ArmResolver, so without this cache a large,
+    # heavily-fragmented binary (e.g. a stripped 100+MB Node/V8 executable with
+    # thousands of discovered functions) re-reads the same multi-MB .text
+    # section thousands of times -- the dominant cost on exactly that shape of
+    # binary, observed via py-spy as minutes stuck inside pyelftools' struct
+    # parser for a single large file.
+    sections = getattr(elf, "_ifda_loaded_sections", None)
+    if sections is None:
+        sections = [
+            (sec["sh_addr"], sec["sh_size"], sec.data())
+            for sec in elf.iter_sections()
+            if sec["sh_addr"] and sec["sh_type"] != "SHT_NOBITS"
+        ]
+        elf._ifda_loaded_sections = sections
+    for sh_addr, sh_size, data in sections:
+        if sh_addr <= vaddr < sh_addr + sh_size:
             off = vaddr - sh_addr
-            data = sec.data()
             return data[off : off + size]
     return b""
 
