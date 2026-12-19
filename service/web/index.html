@@ -91,6 +91,13 @@
            color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px; }
   header .spacer { flex:1; }
   header .tag { color:var(--muted); font-size:12px; }
+  header .headerlinks { flex:none; display:flex; align-items:center; gap:10px; }
+  header .headerlinks .iconbtn { width:26px; height:26px; }
+  header .headerlinks .iconbtn svg { width:14px; height:14px; }
+  header .headerlink { color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.03em;
+        text-decoration:none; white-space:nowrap; }
+  header .headerlink:hover { color:var(--accent-h); }
+  header .headercredit { color:var(--muted); font-size:11px; white-space:nowrap; }
 
   .hchip { display:inline-flex; align-items:center; height:var(--h-chip); padding:0 8px;
            border-radius:5px; background:var(--panel2); border:1px solid var(--line);
@@ -843,6 +850,16 @@
         </div>
       </template>
     </div>
+  </div>
+  <div class="vrule"></div>
+  <div class="headerlinks">
+    <a class="headerlink" href="https://ifda.dev" target="_blank" rel="noopener" title="IFDA.DEV">IFDA.DEV</a>
+    <a class="iconbtn" href="https://github.com/cn0xroot/IFDA" target="_blank" rel="noopener" title="GitHub">
+      <svg viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor;stroke:none">
+        <path d="M12 .5C5.73.5.5 5.73.5 12.02c0 5.05 3.29 9.33 7.86 10.84.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.56-.29-5.26-1.29-5.26-5.73 0-1.26.45-2.3 1.18-3.1-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.18 1.18a10.9 10.9 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.6.24 2.76.12 3.05.74.8 1.18 1.84 1.18 3.1 0 4.45-2.71 5.43-5.28 5.72.42.36.78 1.08.78 2.17 0 1.57-.01 2.84-.01 3.23 0 .3.21.66.79.55A11.52 11.52 0 0 0 23.5 12.02C23.5 5.73 18.27.5 12 .5Z"/>
+      </svg>
+    </a>
+    <span class="headercredit">Build with ❤️❤️❤️ By 0xroot</span>
   </div>
 </header>
 
