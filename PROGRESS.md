@@ -5,6 +5,30 @@
 
 ## 0. 变更记录
 
+- **2026-12-18 — v4.6(`ifda.__version__` 2.8.0 → 2.9.0):超大二进制把整个分析任务拖到
+  2 小时超时上限、被整体杀掉的问题。**
+
+  v4.5 的段缓存修复没能完全解决大文件场景:生产上一个 Tesla Cybertruck 固件的分析任务
+  (job-82)在 `disassemble` 阶段卡死在 `usr/lib/tesla-chromium/` 目录下几个 251MB 的
+  Chromium 派生可执行文件上——单个文件反汇编耗时 15~73 分钟不等,累计撞上
+  `service/job.go` 里 `-analyze-timeout` 默认的 2 小时硬顶,整个子进程被 SIGKILL,
+  这之前已经收集的全部进度随之作废(`status: failed, error: "signal: killed"`)。往回查
+  历史记录,同一份固件早在 9 月就反复在同一批 `tesla-chromium*` 文件上失败/被取消过,
+  不是偶发。另外发现 `tesla-chromium-{main,gpu,zygote,utility}` 这四个文件其实是**同一个
+  inode 的硬链接**(Chromium 按进程类型复用同一份二进制的常见做法),等于被原地重复
+  分析了四遍。
+
+  `ifda/pipeline.py` 加两个修复:①按文件大小跳过超大二进制的函数级反汇编(默认
+  `DEFAULT_MAX_DISASM_BYTES` 64MB,新增 `ifda analyze --max-disasm-mb` 可调),跳过时只记一条
+  warning,`correlate_cves`/导入表/字符串/密钥扫描等不依赖反汇编的检测照常跑,只是函数级的
+  危险函数调用/污点路径/认证逻辑这几类发现覆盖不到该文件;②按 `(dev, inode)` 给同一份
+  硬链接文件去重,只真正分析一次,其余路径复制结果并改路径标签,`report.binaries`/
+  `report.files` 里每个路径仍各自独立显示。
+
+  用真实触发过 job-82 的那个文件验证:251MB 的 `tesla-chromium-main` 单独分析从「73 分钟
+  仍未完成」降到 **13.4 秒**;整个 `tesla-chromium/` 目录(9 个 ELF,含全部 4 个硬链接的
+  巨型二进制)从「前 3 个文件就耗掉 100+ 分钟仍未跑完」降到整体 **43.4 秒**跑完。
+
 - **2026-12-18 — v4.5(`ifda.__version__` 保持 2.8.0 不变):大型剥离符号二进制反汇编卡死,
   以及 cve-bin-tool 运维环境的两个坑。**
 

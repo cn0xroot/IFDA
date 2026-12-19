@@ -75,6 +75,52 @@ def test_mitigation_fields_present(seeded_binary):
     assert info.mitigations.nx is not None
 
 
+def test_hardlinked_binaries_disassembled_once(seeded_binary, tmp_path, monkeypatch):
+    """Firmware trees routinely hardlink one binary under several argv0 names
+    (e.g. Chromium's gpu/zygote/utility/main split) -- analyze() should
+    disassemble the shared inode once and relabel copies onto the other
+    paths, not redo the slow stage per name."""
+    import ifda.pipeline as pipeline_mod
+
+    root = tmp_path / "root"
+    root.mkdir()
+    a, b = root / "app-a", root / "app-b"
+    os.link(seeded_binary, a)
+    os.link(seeded_binary, b)
+
+    calls = []
+    real_disassemble = pipeline_mod.disassemble
+
+    def counting_disassemble(path, info, *args, **kwargs):
+        calls.append(path)
+        return real_disassemble(path, info, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline_mod, "disassemble", counting_disassemble)
+
+    report = pipeline_mod.analyze(str(root))
+
+    assert len(calls) == 1  # one inode -> disassembled exactly once
+    assert {bi.path for bi in report.binaries} == {str(a), str(b)}
+
+    by_path = {}
+    for f in report.findings:
+        for ev in f.evidence:
+            by_path.setdefault(ev.binary, set()).add(f.vuln_class)
+    assert "command_injection" in by_path.get(str(a), set())
+    assert "command_injection" in by_path.get(str(b), set())
+
+
+def test_disasm_skipped_over_size_limit(seeded_binary):
+    """A binary over max_disasm_bytes skips the slow function-level pass
+    (the Chromium-in-infotainment-firmware case: 230MB+ files that would
+    otherwise burn the whole per-job timeout) but is still loaded/recorded."""
+    from ifda.pipeline import _analyze_unit
+
+    info, findings, disasm = _analyze_unit(seeded_binary, max_disasm_bytes=1)
+    assert disasm.functions == []
+    assert any("disassembly skipped" in w for w in info.warnings)
+
+
 PATH_TRAVERSAL_C = textwrap.dedent(
     """
     #include <stdio.h>

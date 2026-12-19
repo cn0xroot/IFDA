@@ -6,6 +6,7 @@ assumes ingestion/extraction (FR-ING/FR-EXT) already produced files on disk.
 
 from __future__ import annotations
 
+import copy
 import datetime
 import os
 
@@ -34,6 +35,19 @@ from .inventory import (
 from .scripts import scan_scripts, scan_lang_scripts, list_scripts, list_lang_scripts
 from .fs import scan_filesystem
 
+# Full function-level disassembly is O(binary size): past this many bytes it
+# stops paying for itself. A desktop-class embed (Chromium/V8/Electron in an
+# infotainment image -- tesla-chromium-main et al. run 230MB+) can burn tens
+# of minutes to over an hour on ONE file inside this stage, long enough on
+# its own to blow the service's 2h per-job wall-clock cap (service/job.go)
+# and lose every finding the job had already collected. Real IoT firmware
+# binaries are almost never anywhere near this size, so the cutoff costs
+# essentially nothing there. CVE/import/string-based detection (correlate_cves,
+# cve-bin-tool, secrets/config scans) doesn't depend on disasm and still runs
+# for a skipped binary -- only function-level findings (dangerous-function
+# call sites, taint paths, auth weaknesses) are lost for that one file.
+DEFAULT_MAX_DISASM_BYTES = 64 * 1024 * 1024  # 64 MiB
+
 
 def _script_info(path: str, kind: str) -> ScriptInfo:
     try:
@@ -43,13 +57,13 @@ def _script_info(path: str, kind: str) -> ScriptInfo:
     return ScriptInfo(path=path, kind=kind, sha256=sha256, md5=md5)
 
 
-def analyze_binary(path: str) -> tuple[BinaryInfo, list]:
+def analyze_binary(path: str, max_disasm_bytes: int = DEFAULT_MAX_DISASM_BYTES) -> tuple[BinaryInfo, list]:
     """Run per-binary RE + VUL on one ELF. Returns (info, findings)."""
-    info, findings, _disasm = _analyze_unit(path)
+    info, findings, _disasm = _analyze_unit(path, max_disasm_bytes=max_disasm_bytes)
     return info, findings
 
 
-def _analyze_unit(path: str):
+def _analyze_unit(path: str, max_disasm_bytes: int = DEFAULT_MAX_DISASM_BYTES):
     """Internal: like analyze_binary but also returns the DisasmResult so the
     global cross-binary pass can reuse it instead of disassembling twice."""
     from .re.disasm import DisasmResult
@@ -64,10 +78,24 @@ def _analyze_unit(path: str):
         info.warnings.append(f"mitigation detection failed: {e}")
 
     try:
-        disasm = disassemble(path, info)
-    except Exception as e:
-        info.warnings.append(f"disassembly failed: {e}")
+        size = os.path.getsize(path)
+    except OSError:
+        size = 0
+
+    if size > max_disasm_bytes:
+        info.warnings.append(
+            f"disassembly skipped: {size / (1024 * 1024):.0f}MB exceeds the "
+            f"{max_disasm_bytes / (1024 * 1024):.0f}MB limit -- CVE/import/secret-based "
+            "detection still ran; dangerous-function/taint/auth-weakness findings "
+            "that depend on function-level disassembly do not cover this file"
+        )
         disasm = DisasmResult()
+    else:
+        try:
+            disasm = disassemble(path, info)
+        except Exception as e:
+            info.warnings.append(f"disassembly failed: {e}")
+            disasm = DisasmResult()
 
     info.functions = disasm.functions
 
@@ -109,8 +137,31 @@ def iter_binaries(target: str):
                 yield p
 
 
+def _retarget_for_path(info: BinaryInfo, findings: list, old_path: str, new_path: str):
+    """Deep-copy a hardlink-deduped (info, findings) pair onto a new path.
+
+    Every byte was already identical (same (dev, inode) -- see the dedup
+    cache in ``analyze()``), so re-running disassembly/vuln detection on
+    ``new_path`` would reproduce exactly these results; this just relabels a
+    copy instead of paying for that again. Only fields that were set to the
+    *old* path are rewritten (`component`/`Evidence.binary`), not SBOM-style
+    components like cve.py's ``"{name}@{version}"`` correlate_cves findings,
+    which never equal a binary path to begin with.
+    """
+    new_info = copy.deepcopy(info)
+    new_info.path = new_path
+    new_findings = copy.deepcopy(findings)
+    for f in new_findings:
+        if f.component == old_path:
+            f.component = new_path
+        for ev in f.evidence:
+            if ev.binary == old_path:
+                ev.binary = new_path
+    return new_info, new_findings
+
+
 def analyze(target: str, triage_path: str | None = None, progress=None,
-            decompile: bool = False) -> AnalysisReport:
+            decompile: bool = False, max_disasm_mb: int | None = None) -> AnalysisReport:
     """Analyze a binary or extracted tree.
 
     ``progress`` is an optional callable receiving dicts
@@ -119,7 +170,13 @@ def analyze(target: str, triage_path: str | None = None, progress=None,
 
     ``decompile`` opts into Ghidra pseudocode enrichment of findings (FR-RE-2);
     slow and degrades to a no-op if Ghidra is not installed.
+
+    ``max_disasm_mb`` caps full function-level disassembly by file size (see
+    ``DEFAULT_MAX_DISASM_BYTES``); ``None`` keeps the default.
     """
+    max_disasm_bytes = (
+        max_disasm_mb * 1024 * 1024 if max_disasm_mb is not None else DEFAULT_MAX_DISASM_BYTES
+    )
 
     def emit(stage: str, pct: float, detail: str = "", **extra) -> None:
         if progress:
@@ -141,8 +198,30 @@ def analyze(target: str, triage_path: str | None = None, progress=None,
     total = len(paths) or 1
 
     units = []
+    # Firmware trees routinely hardlink one binary under several argv0 names
+    # (Chromium's gpu/zygote/utility/main process-type split is the textbook
+    # case: four names, one inode, 230MB+ apiece). Analyzing each name
+    # separately multiplies the cost of the slowest stage (disassemble) by
+    # however many names point at the same bytes for zero new information.
+    # Key on (dev, inode) -- not path or content hash -- since that's exactly
+    # the filesystem's own definition of "these names are the same file",
+    # and it's a cheap stat() rather than a re-read+hash of a 230MB file.
+    seen_by_inode: dict[tuple[int, int], tuple] = {}
     for i, path in enumerate(paths):
-        info, findings, disasm = _analyze_unit(path)
+        try:
+            st = os.stat(path)
+            inode_key = (st.st_dev, st.st_ino)
+        except OSError:
+            inode_key = None
+
+        cached = seen_by_inode.get(inode_key) if inode_key is not None else None
+        if cached is not None:
+            orig_path, orig_info, orig_findings, disasm = cached
+            info, findings = _retarget_for_path(orig_info, orig_findings, orig_path, path)
+        else:
+            info, findings, disasm = _analyze_unit(path, max_disasm_bytes=max_disasm_bytes)
+            if inode_key is not None:
+                seen_by_inode[inode_key] = (path, info, findings, disasm)
         # Emitted after (not before) the unit is analyzed, so `arch` is
         # actually known here -- feeds the web UI's live "binaries processed
         # so far, by architecture" progress chart (FR-INV), the one part of

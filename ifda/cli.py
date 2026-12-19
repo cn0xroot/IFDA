@@ -32,7 +32,7 @@ def _cmd_analyze(args) -> int:
             sys.stderr.flush()
 
     report = analyze(args.target, triage_path=args.triage, progress=progress,
-                     decompile=args.decompile)
+                     decompile=args.decompile, max_disasm_mb=args.max_disasm_mb)
 
     if args.chart:
         # Runs before write_json below so the renderer actually used ("cuda"
@@ -147,6 +147,9 @@ def main(argv=None) -> int:
                    help="emit @@IFDA@@<json> progress events on stderr")
     a.add_argument("--decompile", action="store_true",
                    help="enrich findings with Ghidra pseudocode (slow; needs Ghidra)")
+    a.add_argument("--max-disasm-mb", type=int, default=None,
+                   help="skip full disassembly for any file over this size in MiB "
+                        "(default: 64; CVE/import/secret-based detection still runs on it)")
     a.set_defaults(func=_cmd_analyze)
 
     c = sub.add_parser("chart", help="render a named-slice pie chart PNG (CUDA if available, CPU otherwise)")
