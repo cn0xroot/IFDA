@@ -35,6 +35,11 @@ Web UI 随 Go 服务层（`service/`）一起提供，全程中英双语——�
 | [![搜索一个二进制并聚焦它的一跳邻域](docs/screenshots/depgraph-focus-en.png)](docs/screenshots/depgraph-focus-en.png) | [![详情面板列出一个节点的依赖、被依赖关系与配置引用](docs/screenshots/depgraph-detail-en.png)](docs/screenshots/depgraph-detail-en.png) |
 | 搜索会聚焦一个节点以及一跳之内的所有邻居;图的其余部分淡出。 | 详情面板按依赖 / 被依赖 / 读取 / 被读取 / 包含 / 位于分组列出每个一跳邻居,并带真实路径。 |
 
+| 组件清单,附每个组件关联的 CVE |
+|---|
+| [![组件清单——每个检测到的第三方库/版本,附关联的全部 CVE](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
+| Components 视图以类似 SBOM 的形式列出每个检测到的第三方库和版本,附匹配到的全部 CVE,可点击跳转到 CVE 数据库标签页——同一次扫描的更多清单见 [`components-cves-1-en.png`](docs/screenshots/components-cves-1-en.png) 和 [`components-cves-3-en.png`](docs/screenshots/components-cves-3-en.png)。 |
+
 ## 第一迭代范围
 
 按照既定计划，第一迭代交付**二进制逆向工程（FR-RE）**和**漏洞发现（FR-VUL）**。默认摄取与解包

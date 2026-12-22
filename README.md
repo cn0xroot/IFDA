@@ -38,6 +38,11 @@ The Chinese UI is shown in
 | [![Searching for a binary and focusing its one-hop neighborhood](docs/screenshots/depgraph-focus-en.png)](docs/screenshots/depgraph-focus-en.png) | [![Detail panel listing a node's dependencies, dependents and config references](docs/screenshots/depgraph-detail-en.png)](docs/screenshots/depgraph-detail-en.png) |
 | Searching focuses a node and everything one edge away; the rest of the graph dims out of the way. | The detail panel lists every one-hop neighbor grouped as depends on / depended on by / reads / read by / contains / located in, each with its real path. |
 
+| Components, with every linked CVE |
+|---|
+| [![Component list — each detected third-party library/version with every CVE linked to it](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
+| The Components view lists every detected third-party library and version (SBOM-style) with every CVE matched against it, linked out to the CVE database tab — see also [`components-cves-1-en.png`](docs/screenshots/components-cves-1-en.png) and [`components-cves-3-en.png`](docs/screenshots/components-cves-3-en.png) for more of the same scan's list. |
+
 ## Iteration 1 scope
 
 Per the agreed plan, the first iteration delivers **binary reverse engineering
