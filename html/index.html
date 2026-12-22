@@ -330,7 +330,7 @@
       <div>
         <div class="eyebrow">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4 10-10"/></svg>
-          <span data-i18n="hero_eyebrow">v3.8 · AI 辅助分析扫描结果已上线</span>
+          <span data-i18n="hero_eyebrow">v5.0 · 函数调用图、内核加固检查、BinDiff 结构化对比已上线</span>
         </div>
         <h1 class="hero-title" data-i18n="hero_title">深度剖析每一份 IoT 固件，<span class="grad-text">在它被攻破之前</span></h1>
         <p class="hero-sub" data-i18n="hero_sub">
@@ -449,7 +449,7 @@
         <div class="badge g-violet">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a5 5 0 015 5c0 2-1 3-2 4s-1 2-1 3H10c0-1 0-2-1-3s-2-2-2-4a5 5 0 015-5Z"/><path d="M10 19h4M11 22h2"/></svg>
         </div>
-        <h3 data-i18n="why4_t">AI 辅助分诊(新)</h3>
+        <h3 data-i18n="why4_t">AI 辅助分诊</h3>
         <p data-i18n="why4_d">按需对已完成的扫描结果做 AI 分析——误报过滤、跨发现关联出攻击链、修复优先级建议,支持任意 OpenAI 兼容服务商。</p>
       </div>
       <div class="card">
@@ -491,6 +491,7 @@
         <div class="card"><div class="badge g-indigo">RE</div><h3 data-i18n="re4_t">加固检测</h3><p data-i18n="re4_d">NX / Stack Canary / RELRO / PIE / FORTIFY 逐项识别,评估利用难度。</p><span class="fr mono">FR-RE-5</span></div>
         <div class="card"><div class="badge g-indigo">RE</div><h3 data-i18n="re5_t">交叉引用</h3><p data-i18n="re5_d">调用点、字符串引用双向索引,定位"谁调用了这个危险函数"秒级完成。</p><span class="fr mono">FR-RE-6</span></div>
         <div class="card"><div class="badge g-indigo">RE</div><h3 data-i18n="re6_t">Ghidra 反编译(可选)</h3><p data-i18n="re6_d">headless 模式产出伪代码,直接挂到对应 finding 上,不用来回切工具。</p><span class="fr mono">FR-RE-2</span></div>
+        <div class="card"><div class="badge g-indigo">RE</div><h3 data-i18n="re7_t">函数级调用图可视化(v5.0)</h3><p data-i18n="re7_d">按二进制打开交互式力导向调用图——搜索一个函数,聚焦它的调用者与被调用者,大函数集自动截断保持可操作。</p><span class="fr mono">FR-RE-3</span></div>
       </div>
     </div>
 
@@ -502,6 +503,7 @@
         <div class="card"><div class="badge g-rose">VUL</div><h3 data-i18n="vul4_t">9+ 漏洞类别</h3><p data-i18n="vul4_d">缓冲区溢出、命令注入、代码注入、文件包含、反序列化、格式化字符串、弱加密、路径遍历、鉴权逻辑弱点。</p><span class="fr mono">FR-VUL-4</span></div>
         <div class="card"><div class="badge g-rose">VUL</div><h3 data-i18n="vul5_t">跨二进制分析</h3><p data-i18n="vul5_d">全局调用图串联 CGI → 共享库,发现单文件视角看不到的攻击链。</p><span class="fr mono">FR-VUL-5</span></div>
         <div class="card"><div class="badge g-rose">VUL</div><h3 data-i18n="vul6_t">优先级 + 分诊留存</h3><p data-i18n="vul6_d">按严重度/置信度排序;分诊状态按指纹持久化,重扫不丢历史决策。</p><span class="fr mono">FR-VUL-7/8</span></div>
+        <div class="card"><div class="badge g-rose">VUL</div><h3 data-i18n="vul7_t">内核编译期加固检查(v5.0)</h3><p data-i18n="vul7_d">提取内核镜像里嵌入的 IKCONFIG,核对栈保护、KASLR、FORTIFY_SOURCE、seccomp 等 12 项加固选项是否真的开启——不止是按版本号关联 CVE。</p><span class="fr mono">FR-VUL-1</span></div>
       </div>
     </div>
 
@@ -524,6 +526,9 @@
         <div class="card"><div class="badge g-green">REP</div><h3 data-i18n="rep4_t">对比扫描</h3><p data-i18n="rep4_d">两次扫描结果 diff——新增/消失的字符串、敏感信息、发现,一眼看出补丁效果。</p><span class="fr mono">FR-INT</span></div>
         <div class="card"><div class="badge g-green">REP</div><h3 data-i18n="rep5_t">登录鉴权</h3><p data-i18n="rep5_d">PBKDF2 密码哈希 + 按账号锁定 + 登录验证码,标准库手写实现,零额外依赖。</p><span class="fr mono">NFR-SEC</span></div>
         <div class="card"><div class="badge g-green">REP</div><h3 data-i18n="rep6_t">SQLite 持久化</h3><p data-i18n="rep6_d">发现/二进制/脚本/组件全部落库分页,大规模扫描(3000+ 发现)不再撑爆浏览器标签页。</p><span class="fr mono">FR-INT</span></div>
+        <div class="card"><div class="badge g-green">REP</div><h3 data-i18n="rep7_t">依赖关系图(v4.7)</h3><p data-i18n="rep7_d">二进制、共享库、配置文件的力导向关系图,以固件根目录为中心;搜索定位一个文件并聚焦它的一跳邻域,详情面板列出依赖/被依赖/配置引用的真实路径。</p><span class="fr mono">FR-INV</span></div>
+        <div class="card"><div class="badge g-green">REP</div><h3 data-i18n="rep8_t">BinDiff 结构化函数对比(v5.0,可选)</h3><p data-i18n="rep8_d">对比扫描默认按函数名匹配,改名或剥离符号后的函数会被当成"删了一个+加了一个"。借助 Ghidra + BinExport + BinDiff 按调用图结构匹配,两个零符号重叠的二进制也能对上号。</p><span class="fr mono">FR-INV</span></div>
+        <div class="card"><div class="badge g-green">REP</div><h3 data-i18n="rep9_t">MCP 集成</h3><p data-i18n="rep9_d">把扫描数据(任务列表、发现、依赖图)暴露成 MCP 工具,Claude Code / Claude Desktop 等 MCP 客户端可以直接读取,无需经过网页界面。按 Token 鉴权,一键生成客户端配置。</p><span class="fr mono">FR-INT</span></div>
       </div>
     </div>
   </div>
@@ -644,6 +649,7 @@
       <h4 data-i18n="stack_opt">可选增强</h4>
       <div class="chiprow">
         <span class="chip opt">Ghidra headless(反编译)</span>
+        <span class="chip opt">BinExport + BinDiff(结构化函数对比)</span>
         <span class="chip opt">任意 OpenAI 兼容 AI 服务商</span>
       </div>
     </div>
@@ -739,12 +745,12 @@ cd service &amp;&amp; go build -o ifda-service .</pre>
     <h2 class="sec-title" data-i18n="cl_title">最近几个版本</h2>
     <p class="sec-sub" data-i18n="cl_sub">完整记录见仓库里的 <span class="mono">CHANGELOG.md</span>(英文)与 <span class="mono">PROGRESS.md</span>(中文,含根因和验证细节)。</p>
     <div class="tl">
+      <div class="tl-item"><span class="v">v5.0</span><span class="d">2026-12-21</span><p data-i18n="cl_v50">四项新分析能力:函数级调用图可视化、内核编译期加固检查(IKCONFIG 比对 12 项选项)、BinDiff 结构化函数对比(按调用图匹配,改名/剥离符号也认得出)、cve-bin-tool 按子目录并行分片扫描(大固件最高 3.5 倍提速)。</p></div>
+      <div class="tl-item"><span class="v">v4.7</span><span class="d">2026-12-21</span><p data-i18n="cl_v47">新增依赖关系图:二进制、共享库、配置文件的力导向关系图,以固件根目录为中心;搜索定位节点并聚焦一跳邻域,详情面板列出依赖/被依赖/配置引用的真实路径。</p></div>
+      <div class="tl-item"><span class="v">v4.4</span><span class="d">2026-09-21</span><p data-i18n="cl_v44">对比扫描修复大型报告(600MB+)在浏览器端解析失败、恒返回全零 diff 的问题——diff 改到服务端直接查 SQLite 计算,响应从不可能完成的客户端解析降到秒级。</p></div>
       <div class="tl-item"><span class="v">v4.3</span><span class="d">2026-09-16</span><p data-i18n="cl_v43">网页界面的信息架构与密度:页头收回一行并钉住当前报告的镜像;顶层标签十一个收到五个;仪表盘改用五档全计数的严重度分布条;发现按组件分组、大组默认折叠;二进制表行高固定、加固改成六格矩阵;七套主题的浅色文字统一提到 4.5:1 对比度。</p></div>
       <div class="tl-item"><span class="v">v4.2</span><span class="d">2026-09-11</span><p data-i18n="cl_v42">固件识别与解包(FR-ING/FR-EXT):新增"解包"任务类型,对原始固件镜像跑 moria,得到候选文件系统区域列表;挑哪个区域拿去深度分析交给人工,避免自动猜错分析到没在用的备用 bank。</p></div>
       <div class="tl-item"><span class="v">v4.1</span><span class="d">2026-08-25</span><p data-i18n="cl_v41">仪表盘新增根文件系统目录占比图;对比扫描新增函数级 diff(助记符指纹匹配);修复扫描进度百分比倒退与 Ghidra 阶段被压缩进 3 个百分点的问题。</p></div>
-      <div class="tl-item"><span class="v">v4.0</span><span class="d">2026-07-27</span><p data-i18n="cl_v40">AI 分析可靠性:被中断的服务商流不再当作"已完成"保存(保留部分输出并标为中断);修复打开一个扫描却显示另一个扫描缓存结果的问题;新增 Linux/macOS 跨平台说明与 Mac 安装步骤。</p></div>
-      <div class="tl-item"><span class="v">v3.9</span><span class="d">2026-07-27</span><p data-i18n="cl_v39">AI 分析运行期的动态反馈:常驻状态条(脉冲点、分阶段文案、秒表、发丝扫光)、流式打字光标、自动跟随尾部并让位于手动滚动。</p></div>
-      <div class="tl-item"><span class="v">v3.8</span><span class="d">2026-07-26</span><p data-i18n="cl_v38">AI 分析扫描结果 + AI 服务商配置管理,全部在 Go 服务层实现,Python 核心零改动。</p></div>
     </div>
   </div>
 </section>
@@ -825,7 +831,7 @@ const I18N = {
   nav_arch:{en:"Architecture",zh:"架构"}, nav_stack:{en:"Tech Stack",zh:"技术栈"},
   nav_install:{en:"Quick Start",zh:"快速开始"}, nav_changelog:{en:"Changelog",zh:"更新日志"},
 
-  hero_eyebrow:{en:"v3.8 · AI-assisted analysis of scan results is live",zh:"v3.8 · AI 辅助分析扫描结果已上线"},
+  hero_eyebrow:{en:"v5.0 · Function call graphs, kernel hardening checks, BinDiff structural diffing are live",zh:"v5.0 · 函数调用图、内核加固检查、BinDiff 结构化对比已上线"},
   hero_title:{en:'Deeply inspect every IoT firmware, <span class="grad-text">before someone else exploits it</span>',
               zh:'深度剖析每一份 IoT 固件，<span class="grad-text">在它被攻破之前</span>'},
   hero_sub:{en:"IFDA is an automated reverse-engineering and vulnerability-discovery tool for IoT firmware: multi-arch disassembly, CVE correlation, taint reachability, cross-binary call-chain tracing — plus optional AI-assisted analysis. Fully self-hosted, your data never leaves your machine.",
@@ -848,7 +854,7 @@ const I18N = {
   why1_t:{en:"Multi-arch RE, no live device needed",zh:"无需真机的多架构逆向"}, why1_d:{en:"x86/x86_64, ARM, ARM Thumb-2, AArch64, MIPS LE/BE — pure static disassembly + import resolution, with function-boundary recovery even on stripped binaries.",zh:"x86/x86_64、ARM、ARM Thumb-2、AArch64、MIPS LE/BE——纯静态反汇编 + 导入调用解析，剥离符号也能恢复函数边界。"},
   why2_t:{en:"CVE correlation you can trust",zh:"CVE 关联不靠猜"}, why2_d:{en:'Curated offline DB + <span class="mono">cve-bin-tool</span> (NVD/OSV/RedHat/GitLab/Curl, 350+ components); kernel version gets its own precise correlator to dodge third-party checker regex gaps.',zh:'离线策展库 + <span class="mono">cve-bin-tool</span>（NVD/OSV/RedHat/GitLab/Curl，350+ 组件），内核版本单独用自研探测器关联，规避第三方 checker 的正则死角。'},
   why3_t:{en:"Taint + cross-binary tracing",zh:"污点 + 跨二进制追踪"}, why3_d:{en:"Source-to-sink reachability through the call graph, tracing CGI/script calls into shared-library sinks — not just single-file analysis.",zh:"source → sink 可达性分析穿透调用图，并追踪 CGI/脚本调用到共享库内部的真实汇聚点，而不是止步于单个文件。"},
-  why4_t:{en:"AI-assisted triage (new)",zh:"AI 辅助分诊(新)"}, why4_d:{en:"On-demand AI analysis of a completed scan's findings — false-positive triage, exploit-chain correlation, remediation priority — with any OpenAI-compatible provider.",zh:"按需对已完成的扫描结果做 AI 分析——误报过滤、跨发现关联出攻击链、修复优先级建议，支持任意 OpenAI 兼容服务商。"},
+  why4_t:{en:"AI-assisted triage",zh:"AI 辅助分诊"}, why4_d:{en:"On-demand AI analysis of a completed scan's findings — false-positive triage, exploit-chain correlation, remediation priority — with any OpenAI-compatible provider.",zh:"按需对已完成的扫描结果做 AI 分析——误报过滤、跨发现关联出攻击链、修复优先级建议，支持任意 OpenAI 兼容服务商。"},
   why5_t:{en:"Self-hosted, air-gap friendly",zh:"自托管、可离线"}, why5_d:{en:"The Go service layer has zero third-party dependencies (stdlib only); the frontend vendors Alpine.js locally with no build step — single-binary deploy, works air-gapped.",zh:"Go 服务层零第三方依赖(仅标准库)，前端 Alpine.js 本地打包无需构建步骤——单文件部署，气隙环境也能跑。"},
   why6_t:{en:"CLI and REST API, same core",zh:"CLI + REST API 双形态"}, why6_d:{en:"Script a one-shot run, or stand up the service with a queue + web dashboard to batch an entire firmware corpus.",zh:"一次性脚本化调用，或起服务用队列 + 网页看板批量跑一整批固件——同一套分析核心。"},
 
@@ -863,6 +869,7 @@ const I18N = {
   re4_t:{en:"Mitigation detection",zh:"加固检测"}, re4_d:{en:"NX, stack canary, RELRO, PIE, FORTIFY — assess exploitation difficulty at a glance.",zh:"NX / Stack Canary / RELRO / PIE / FORTIFY 逐项识别，评估利用难度。"},
   re5_t:{en:"Cross-references",zh:"交叉引用"}, re5_d:{en:'"Who calls this dangerous function" resolved in both directions, instantly.',zh:'调用点、字符串引用双向索引，定位"谁调用了这个危险函数"秒级完成。'},
   re6_t:{en:"Ghidra decompilation (optional)",zh:"Ghidra 反编译(可选)"}, re6_d:{en:"Headless-mode pseudocode attached directly to the relevant finding — no tool-hopping.",zh:"headless 模式产出伪代码，直接挂到对应 finding 上，不用来回切工具。"},
+  re7_t:{en:"Function-level call graph (v5.0)",zh:"函数级调用图可视化(v5.0)"}, re7_d:{en:"Open an interactive force-directed call graph per binary — search a function, focus its callers and callees, with large function sets auto-truncated to stay usable.",zh:"按二进制打开交互式力导向调用图——搜索一个函数，聚焦它的调用者与被调用者，大函数集自动截断保持可操作。"},
 
   vul1_t:{en:"CVE correlation",zh:"CVE 关联"}, vul1_d:{en:"Offline DB + cve-bin-tool dual engine; kernel version gets precise correlation (Dirty COW, Dirty Pipe, etc.).",zh:"离线库 + cve-bin-tool 双引擎，内核版本单独精确关联(Dirty COW / Dirty Pipe 等)。"},
   vul2_t:{en:"Dangerous function detection",zh:"危险函数检测"}, vul2_d:{en:'Classic risky calls like <span class="mono">strcpy/system/sprintf</span>, caught in one pass.',zh:'<span class="mono">strcpy/system/sprintf</span> 等经典危险调用一次扫全。'},
@@ -870,6 +877,7 @@ const I18N = {
   vul4_t:{en:"9+ vulnerability classes",zh:"9+ 漏洞类别"}, vul4_d:{en:"Buffer overflow, command injection, code injection, file inclusion, deserialization, format string, weak crypto, path traversal, auth-logic weakness.",zh:"缓冲区溢出、命令注入、代码注入、文件包含、反序列化、格式化字符串、弱加密、路径遍历、鉴权逻辑弱点。"},
   vul5_t:{en:"Cross-binary analysis",zh:"跨二进制分析"}, vul5_d:{en:"A global call graph links CGI to shared libraries, surfacing chains a single-file view would miss.",zh:"全局调用图串联 CGI → 共享库，发现单文件视角看不到的攻击链。"},
   vul6_t:{en:"Prioritization + triage persistence",zh:"优先级 + 分诊留存"}, vul6_d:{en:"Sorted by severity/confidence; triage state persists by fingerprint across re-scans.",zh:"按严重度/置信度排序；分诊状态按指纹持久化，重扫不丢历史决策。"},
+  vul7_t:{en:"Kernel compile-time hardening checks (v5.0)",zh:"内核编译期加固检查(v5.0)"}, vul7_d:{en:"Extracts the IKCONFIG embedded in a kernel image and checks 12 hardening options — stack protector, KASLR, FORTIFY_SOURCE, seccomp, and more — not just version-based CVE correlation.",zh:"提取内核镜像里嵌入的 IKCONFIG，核对栈保护、KASLR、FORTIFY_SOURCE、seccomp 等 12 项加固选项是否真的开启——不止是按版本号关联 CVE。"},
 
   inv1_t:{en:"Embedded secrets/credentials",zh:"嵌入式密钥/凭据"}, inv1_d:{en:"Private keys, hashes, hardcoded credentials/tokens, plus an entropy fallback; rule library is externalized (optional YARA).",zh:"私钥、哈希、硬编码账号密码/令牌 + 高熵兜底，可外置规则库(YARA 可选)。"},
   inv2_t:{en:"Network service identification",zh:"网络服务识别"}, inv2_d:{en:"WEB/SSH/FTP/Telnet/SOAP/DNS/SNMP/UPnP/WiFi daemons; versions only from embedded banners, ports inferred from config/inetd/launch-flag/defaults.",zh:"WEB/SSH/FTP/Telnet/SOAP/DNS/SNMP/UPnP/WiFi 管理守护进程，版本只认内嵌 banner，端口按配置/inetd/启动参数/默认值推断。"},
@@ -884,6 +892,9 @@ const I18N = {
   rep4_t:{en:"Compare scans",zh:"对比扫描"}, rep4_d:{en:"Diff two scans — added/removed strings, secrets, findings — see patch impact at a glance.",zh:"两次扫描结果 diff——新增/消失的字符串、敏感信息、发现，一眼看出补丁效果。"},
   rep5_t:{en:"Login authentication",zh:"登录鉴权"}, rep5_d:{en:"PBKDF2 password hashing + per-account lockout + login CAPTCHA, hand-rolled against stdlib only.",zh:"PBKDF2 密码哈希 + 按账号锁定 + 登录验证码，标准库手写实现，零额外依赖。"},
   rep6_t:{en:"SQLite persistence",zh:"SQLite 持久化"}, rep6_d:{en:"Findings/binaries/scripts/components all paginated from disk — large scans (3000+ findings) no longer crash the browser tab.",zh:"发现/二进制/脚本/组件全部落库分页，大规模扫描(3000+ 发现)不再撑爆浏览器标签页。"},
+  rep7_t:{en:"Dependency graph (v4.7)",zh:"依赖关系图(v4.7)"}, rep7_d:{en:"A force-directed graph of binaries, shared libraries and config files, centered on the firmware root; search to focus a node's one-hop neighborhood, with a detail panel listing real paths for depends-on/depended-by/config references.",zh:"二进制、共享库、配置文件的力导向关系图，以固件根目录为中心；搜索定位一个文件并聚焦它的一跳邻域，详情面板列出依赖/被依赖/配置引用的真实路径。"},
+  rep8_t:{en:"BinDiff structural function matching (v5.0, optional)",zh:"BinDiff 结构化函数对比(v5.0，可选)"}, rep8_d:{en:"Compare-scan's default function diff matches by name, so a renamed or stripped function shows up as one removed + one added. Ghidra + BinExport + BinDiff match by call-graph structure instead, so two binaries with zero symbol overlap still line up.",zh:"对比扫描默认按函数名匹配，改名或剥离符号后的函数会被当成“删了一个+加了一个”。借助 Ghidra + BinExport + BinDiff 按调用图结构匹配，两个零符号重叠的二进制也能对上号。"},
+  rep9_t:{en:"MCP integration",zh:"MCP 集成"}, rep9_d:{en:"Exposes scan data (job lists, findings, the dependency graph) as MCP tools, so a client like Claude Code or Claude Desktop can read it directly without going through the web UI. Token-authenticated, with a one-click client config snippet.",zh:"把扫描数据(任务列表、发现、依赖图)暴露成 MCP 工具，Claude Code / Claude Desktop 等 MCP 客户端可以直接读取，无需经过网页界面。按 Token 鉴权，一键生成客户端配置。"},
 
   ai_eyebrow:{en:"New in v3.8",zh:"v3.8 新特性"}, ai_title:{en:"AI-Assisted Analysis of Scan Results",zh:"AI 分析扫描结果"},
   ai_sub:{en:"An optional AI layer on top of the rule-engine findings — it doesn't re-scan the firmware, it just helps you read the existing results faster.",zh:"在规则引擎产出的发现之上，加一层可选的 AI 辅助分析——不是重新扫描固件，只是帮你更快看懂已有结果。"},
@@ -940,12 +951,12 @@ const I18N = {
   cl_eyebrow:{en:"Changelog",zh:"更新日志"}, cl_title:{en:"Recent versions",zh:"最近几个版本"},
   cl_sub:{en:'Full history is in the repo\'s <span class="mono">CHANGELOG.md</span> (English) and <span class="mono">PROGRESS.md</span> (Chinese, with root causes and verification detail).',
           zh:'完整记录见仓库里的 <span class="mono">CHANGELOG.md</span>(英文)与 <span class="mono">PROGRESS.md</span>(中文，含根因和验证细节)。'},
+  cl_v50:{en:"Four new analysis capabilities: function-level call graph visualization, kernel compile-time hardening checks (IKCONFIG against 12 options), BinDiff structural function matching (matches by call-graph structure, so renamed/stripped functions still line up), and cve-bin-tool scanning sharded in parallel by subdirectory (up to 3.5x faster on large firmware).",zh:"四项新分析能力:函数级调用图可视化、内核编译期加固检查(IKCONFIG 比对 12 项选项)、BinDiff 结构化函数对比(按调用图匹配,改名/剥离符号也认得出)、cve-bin-tool 按子目录并行分片扫描(大固件最高 3.5 倍提速)。"},
+  cl_v47:{en:"New dependency graph: a force-directed graph of binaries, shared libraries and config files, centered on the firmware root; search to focus a node and its one-hop neighborhood, with a detail panel listing real paths for every depends-on/depended-by/config reference.",zh:"新增依赖关系图:二进制、共享库、配置文件的力导向关系图,以固件根目录为中心;搜索定位节点并聚焦一跳邻域,详情面板列出依赖/被依赖/配置引用的真实路径。"},
+  cl_v44:{en:"Fixed compare-scan on large reports (600MB+) silently always returning an all-zero diff because the browser couldn't parse a report that size — the diff now runs server-side against SQLite directly, dropping the response from an impossible client-side parse to seconds.",zh:"对比扫描修复大型报告(600MB+)在浏览器端解析失败、恒返回全零 diff 的问题——diff 改到服务端直接查 SQLite 计算,响应从不可能完成的客户端解析降到秒级。"},
   cl_v43:{en:"Web UI information architecture and density: the header fits one line and pins the open report's image; eleven top-level tabs become five; the dashboard leads with a severity bar counting all five levels; findings are grouped by component with large groups collapsed; the binaries table has fixed-height rows and a six-slot hardening strip; and muted text was raised to 4.5:1 contrast across all seven themes.",zh:"网页界面的信息架构与密度:页头收回一行并钉住当前报告的镜像;顶层标签十一个收到五个;仪表盘改用五档全计数的严重度分布条;发现按组件分组、大组默认折叠;二进制表行高固定、加固改成六格矩阵;七套主题的浅色文字统一提到 4.5:1 对比度。"},
   cl_v42:{en:"Firmware identification and extraction (FR-ING/FR-EXT): a new \"extract\" job kind runs moria over a raw firmware image and returns candidate filesystem regions; picking which one to analyze is left to a human, so an inactive backup bank is never silently analyzed instead of the live one.",zh:"固件识别与解包(FR-ING/FR-EXT):新增\"解包\"任务类型,对原始固件镜像跑 moria,得到候选文件系统区域列表;挑哪个区域拿去深度分析交给人工,避免自动猜错分析到没在用的备用 bank。"},
   cl_v41:{en:"Rootfs directory-composition chart on the dashboard; function-level diff in compare-scan (mnemonic-fingerprint matching); fixed scan progress going backwards and the Ghidra stage being squeezed into three percentage points.",zh:"仪表盘新增根文件系统目录占比图;对比扫描新增函数级 diff(助记符指纹匹配);修复扫描进度百分比倒退与 Ghidra 阶段被压缩进 3 个百分点的问题。"},
-  cl_v40:{en:"AI analysis reliability: an interrupted provider stream is no longer stored as \"done\" (partial output kept, marked interrupted); fixed one scan showing another scan's cached result; added Linux/macOS platform notes and Mac setup steps.",zh:"AI 分析可靠性:被中断的服务商流不再当作\"已完成\"保存(保留部分输出并标为中断);修复打开一个扫描却显示另一个扫描缓存结果的问题;新增 Linux/macOS 跨平台说明与 Mac 安装步骤。"},
-  cl_v39:{en:"Live feedback during an AI run: a persistent status strip (pulse, phase label, elapsed clock, sweep), a streaming caret, and follow-the-tail output that yields to manual scrolling.",zh:"AI 分析运行期的动态反馈:常驻状态条(脉冲点、分阶段文案、秒表、发丝扫光)、流式打字光标、自动跟随尾部并让位于手动滚动。"},
-  cl_v38:{en:"AI-assisted analysis of scan results + AI provider config management, entirely in the Go service layer, zero changes to the Python core.",zh:"AI 分析扫描结果 + AI 服务商配置管理，全部在 Go 服务层实现，Python 核心零改动。"},
 
   resp1_h:{en:"⚠ Authorized Use Statement",zh:"⚠ 授权使用声明"},
   resp1_d:{en:"Only analyze firmware you own or have written authorization to assess. This is a defensive security research tool and assumes no liability for misuse.",zh:"仅可分析你拥有或已获得书面授权评估的固件。这是一套防御性安全研究工具，不承担因滥用造成的任何后果。"},
