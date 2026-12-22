@@ -38,7 +38,7 @@ Web UI 随 Go 服务层（`service/`）一起提供，全程中英双语——�
 | 组件清单,附每个组件关联的 CVE |
 |---|
 | [![组件清单——每个检测到的第三方库/版本,附关联的全部 CVE](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
-| Components 视图以类似 SBOM 的形式列出每个检测到的第三方库和版本,附匹配到的全部 CVE,可点击跳转到 CVE 数据库标签页——同一次扫描的更多清单见 [`components-cves-1-en.png`](docs/screenshots/components-cves-1-en.png) 和 [`components-cves-3-en.png`](docs/screenshots/components-cves-3-en.png)。 |
+| Components 视图以类似 SBOM 的形式列出每个检测到的第三方库和版本,附匹配到的全部 CVE,可点击跳转到 CVE 数据库标签页——同一次扫描的更多清单见 [`components-cves-1-en.png`](docs/screenshots/components-cves-1-en.png) 和 [`components-cves-3-en.png`](docs/screenshots/components-cves-3-en.png)。**这些是 cve-bin-tool 按版本号匹配出来的结果,列出的 CVE 不代表确认对这次构建真实存在影响,采取行动前请逐条人工审核确认。** |
 
 ## 第一迭代范围
 
