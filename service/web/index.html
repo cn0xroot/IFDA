@@ -133,6 +133,14 @@
   .langtog button:last-child { border-right:0; }
   .langtog button:hover { background:var(--panel2); color:var(--fg); }
   .langtog button.on { background:var(--line); color:var(--fg); font-weight:600; }
+  .viewToggle { display:flex; align-items:stretch; flex:none;
+        border:1px solid var(--line2); border-radius:var(--r3); overflow:hidden; }
+  .viewToggle button { padding:4px 12px; background:var(--panel); border:0;
+        border-right:1px solid var(--line2); border-radius:0; color:var(--muted);
+        font-size:12.5px; font-weight:500; white-space:nowrap; cursor:pointer; }
+  .viewToggle button:last-child { border-right:0; }
+  .viewToggle button:hover { background:var(--panel2); color:var(--fg); }
+  .viewToggle button.on { background:var(--line); color:var(--fg); font-weight:600; }
   button.ghost.active { border-color:var(--accent); color:var(--accent); }
 
   .usermenu { position:relative; }
@@ -651,6 +659,16 @@
                border-radius:14px; padding:26px 28px; width:560px; max-width:92vw; max-height:85vh;
                overflow-y:auto; text-align:left; display:flex; flex-direction:column; gap:6px; }
   .modalCard.wide { width:860px; }
+  .bindiff-toolbar { display:flex; align-items:center; gap:10px; margin:6px 0 10px; }
+  .bindiff-graph-wrap { position:relative; height:52vh; min-height:360px;
+        border:1px solid var(--line2); border-radius:var(--r3); overflow:hidden; background:var(--panel2); }
+  .bindiff-graph-legend { position:absolute; top:8px; left:10px; z-index:1; display:flex; gap:14px;
+        font-size:11.5px; color:var(--muted); background:rgba(0,0,0,.35); padding:4px 8px; border-radius:6px; }
+  .bindiff-graph-legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; }
+  .bindiff-graph-detail { position:absolute; bottom:10px; right:10px; z-index:1; max-width:260px;
+        background:var(--panel); border:1px solid var(--line2); border-radius:8px; padding:8px 10px; font-size:12px; }
+  .bindiff-graph-detail .row { margin:2px 0; }
+  .bindiff-graph-detail .muted { color:var(--muted); font-size:11px; }
   .modalCard h2 { margin:0; font-size:18px; }
   .modalCard .tag { margin:0 0 10px; font-size:12px; color:var(--muted); }
   .aiProviderRow { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); }
@@ -904,11 +922,17 @@
     <p class="sev-crit" x-show="!binDiffLoading && binDiffError" x-text="binDiffError"></p>
     <template x-if="!binDiffLoading && binDiffResult">
       <div>
-        <p class="meta" x-text="t('bindiff_matches_count')+': '+binDiffResult.matches.length"></p>
+        <div class="bindiff-toolbar">
+          <p class="meta" style="margin:0;flex:1" x-text="t('bindiff_matches_count')+': '+binDiffResult.matches.length"></p>
+          <div class="viewToggle" x-show="binDiffResult.matches.length">
+            <button type="button" :class="{on: binDiffView==='table'}" @click="binDiffView='table'" x-text="t('bindiff_view_table')"></button>
+            <button type="button" :class="{on: binDiffView==='graph'}" @click="setBinDiffGraphView()" x-text="t('bindiff_view_graph')"></button>
+          </div>
+        </div>
         <template x-if="!binDiffResult.matches.length">
           <div class="empty" x-text="t('bindiff_no_matches')"></div>
         </template>
-        <div class="table-wrap" x-show="binDiffResult.matches.length" style="max-height:50vh">
+        <div class="table-wrap" x-show="binDiffResult.matches.length && binDiffView==='table'" style="max-height:50vh">
           <table class="bins">
             <thead><tr><th x-text="t('bindiff_name_a')"></th><th x-text="t('bindiff_name_b')"></th><th x-text="t('bindiff_similarity')"></th><th x-text="t('bindiff_confidence')"></th></tr></thead>
             <tbody>
@@ -922,6 +946,24 @@
               </template>
             </tbody>
           </table>
+        </div>
+        <div class="bindiff-graph-wrap" x-show="binDiffResult.matches.length && binDiffView==='graph'">
+          <div class="bindiff-graph-legend">
+            <span><i style="background:#e24a4a"></i> <span x-text="t('bindiff_legend_low')"></span></span>
+            <span><i style="background:#e2a23a"></i> <span x-text="t('bindiff_legend_mid')"></span></span>
+            <span><i style="background:#3ab27a"></i> <span x-text="t('bindiff_legend_high')"></span></span>
+          </div>
+          <canvas class="depgraph-canvas" x-ref="binDiffCanvas"></canvas>
+          <div class="bindiff-graph-detail" x-show="binDiffSelected">
+            <template x-if="binDiffSelected">
+              <div>
+                <div class="row"><b x-text="binDiffSelected.name_a"></b> <span class="muted">(A)</span></div>
+                <div class="row"><b x-text="binDiffSelected.name_b"></b> <span class="muted">(B)</span></div>
+                <div class="row" x-text="t('bindiff_similarity')+': '+(binDiffSelected.similarity*100).toFixed(1)+'%'"></div>
+                <div class="row" x-text="t('bindiff_confidence')+': '+(binDiffSelected.confidence*100).toFixed(1)+'%'"></div>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
     </template>
@@ -3280,6 +3322,11 @@ const I18N = {
   bindiff_name_b:       { en: "Function (B)",                         zh: "函数(B)" },
   bindiff_similarity:   { en: "Similarity",                           zh: "相似度" },
   bindiff_confidence:   { en: "Confidence",                           zh: "置信度" },
+  bindiff_view_table:   { en: "Table",                                zh: "表格" },
+  bindiff_view_graph:   { en: "Graph",                                zh: "关系图" },
+  bindiff_legend_low:   { en: "< 50% similar",                        zh: "相似度 < 50%" },
+  bindiff_legend_mid:   { en: "50–85% similar",                       zh: "相似度 50–85%" },
+  bindiff_legend_high:  { en: "≥ 85% similar",                        zh: "相似度 ≥ 85%" },
   fn_added:             { en: "Added",                               zh: "新增" },
   fn_removed:           { en: "Removed",                              zh: "移除" },
   fn_modified:          { en: "Modified",                             zh: "已修改" },
@@ -3821,6 +3868,169 @@ function createCallGraphSim(canvas, graph, onHoverChange) {
   });
 }
 
+// BinDiff's "Graph" view: unlike createForceGraphSim's free-floating nodes
+// (right for a dependency/call graph, where position carries no meaning
+// beyond "near its neighbors"), a BinDiff match set is inherently a
+// bipartite A<->B mapping -- every function sits in a fixed column by
+// which binary it came from, and the only thing worth seeing is which A
+// line connects to which B line and how similar that pair is. Pinning both
+// columns and drawing one curve per match reads as "what changed" at a
+// glance, the way a free-floating layout of the same data never would.
+// Deliberately a from-scratch static layout rather than reusing
+// createForceGraphSim with a pinned-x hack: there's no physics here (every
+// position is known up front from the match list's own order), so a
+// settle-then-draw simulation loop would just be unneeded overhead.
+function createBinDiffGraphSim(canvas, matches, onSelect) {
+  const ROW_H = 22, COL_X = 200;
+  const nodes = matches.map((m, i) => ({
+    m, i,
+    ay: (i - (matches.length - 1) / 2) * ROW_H,
+    by: (i - (matches.length - 1) / 2) * ROW_H,
+  }));
+
+  function edgeColor(sim) {
+    if (sim < 0.5) return "#e24a4a";
+    if (sim < 0.85) return "#e2a23a";
+    return "#3ab27a";
+  }
+
+  const view = { scale: 1, ox: 0, oy: 0 };
+  let hoverIdx = -1, destroyed = false;
+  let panLast = null, dragging = false;
+
+  // TOP_PAD keeps the first row clear of the legend overlay (absolutely
+  // positioned on top of the canvas, see .bindiff-graph-legend) -- without
+  // it, fitToView's vertical centering puts row 0 right where the legend
+  // sits, and the two overlap unreadably at the top of the view.
+  const TOP_PAD = 36;
+  function fitToView() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height || !nodes.length) return;
+    const h = nodes.length * ROW_H;
+    const w = COL_X * 2 + 160; // columns plus label margins
+    const usableH = Math.max(r.height - TOP_PAD, 1);
+    view.scale = Math.min(Math.max(Math.min(r.width / w, usableH / Math.max(h, 1)) * 0.92, 0.05), 3);
+    view.ox = r.width / 2;
+    view.oy = TOP_PAD + usableH / 2;
+  }
+
+  function worldToScreen(x, y) { return [x * view.scale + view.ox, y * view.scale + view.oy]; }
+  function screenToWorld(x, y) { return [(x - view.ox) / view.scale, (y - view.oy) / view.scale]; }
+
+  function nodeAt(sx, sy) {
+    const [wx, wy] = screenToWorld(sx, sy);
+    const hitR = 10 / view.scale;
+    let best = -1, bestD = Infinity;
+    for (const n of nodes) {
+      for (const [cx, cy] of [[-COL_X, n.ay], [COL_X, n.by]]) {
+        const dx = cx - wx, dy = cy - wy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= hitR && d < bestD) { best = n.i; bestD = d; }
+      }
+    }
+    return best;
+  }
+
+  function draw() {
+    const r = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(r.width * dpr) || canvas.height !== Math.round(r.height * dpr)) {
+      canvas.width = Math.max(1, Math.round(r.width * dpr));
+      canvas.height = Math.max(1, Math.round(r.height * dpr));
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+
+    for (const n of nodes) {
+      const inFocus = hoverIdx === -1 || hoverIdx === n.i;
+      const [ax, ay] = worldToScreen(-COL_X, n.ay);
+      const [bx, by] = worldToScreen(COL_X, n.by);
+      ctx.strokeStyle = edgeColor(n.m.similarity);
+      ctx.globalAlpha = inFocus ? (n.i === hoverIdx ? 1 : 0.55) : 0.06;
+      ctx.lineWidth = n.i === hoverIdx ? 2.4 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.bezierCurveTo(ax + (bx - ax) * 0.4, ay, ax + (bx - ax) * 0.6, by, bx, by);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    const showLabels = view.scale > 0.55;
+    for (const n of nodes) {
+      const inFocus = hoverIdx === -1 || hoverIdx === n.i;
+      for (const [side, cx, cy, name] of [["a", -COL_X, n.ay, n.m.name_a], ["b", COL_X, n.by, n.m.name_b]]) {
+        const [sx, sy] = worldToScreen(cx, cy);
+        ctx.beginPath(); ctx.arc(sx, sy, n.i === hoverIdx ? 4 : 3, 0, Math.PI * 2);
+        ctx.fillStyle = edgeColor(n.m.similarity);
+        ctx.globalAlpha = inFocus ? 1 : 0.15;
+        ctx.fill();
+        if (showLabels || n.i === hoverIdx) {
+          ctx.globalAlpha = inFocus ? 1 : 0.15;
+          ctx.fillStyle = "#cfd6e2";
+          ctx.font = "11px ui-monospace, monospace";
+          ctx.textBaseline = "middle";
+          ctx.textAlign = side === "a" ? "right" : "left";
+          ctx.fillText(name, sx + (side === "a" ? -7 : 7), sy);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function onMove(e) {
+    const r = canvas.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    if (dragging) {
+      view.ox += sx - panLast[0]; view.oy += sy - panLast[1];
+      panLast = [sx, sy]; draw(); return;
+    }
+    const idx = nodeAt(sx, sy);
+    if (idx !== hoverIdx) { hoverIdx = idx; draw(); }
+  }
+  function onDown(e) { dragging = true; panLast = [e.clientX, e.clientY]; const r = canvas.getBoundingClientRect(); panLast = [e.clientX - r.left, e.clientY - r.top]; }
+  function onUp() { dragging = false; }
+  function onLeave() { if (!dragging) { hoverIdx = -1; draw(); } }
+  function onClick(e) {
+    const r = canvas.getBoundingClientRect();
+    const idx = nodeAt(e.clientX - r.left, e.clientY - r.top);
+    if (idx !== -1 && onSelect) onSelect(nodes[idx].m);
+  }
+  function onWheel(e) {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    const [wx, wy] = screenToWorld(sx, sy);
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    view.scale = Math.min(Math.max(view.scale * factor, 0.05), 6);
+    view.ox = sx - wx * view.scale; view.oy = sy - wy * view.scale;
+    draw();
+  }
+
+  canvas.addEventListener("mousemove", onMove);
+  canvas.addEventListener("mousedown", onDown);
+  window.addEventListener("mouseup", onUp);
+  canvas.addEventListener("mouseleave", onLeave);
+  canvas.addEventListener("click", onClick);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+
+  fitToView();
+  draw();
+
+  return {
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      canvas.removeEventListener("mousemove", onMove);
+      canvas.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+      canvas.removeEventListener("mouseleave", onLeave);
+      canvas.removeEventListener("click", onClick);
+      canvas.removeEventListener("wheel", onWheel);
+    },
+  };
+}
+
 function app() {
   // Live force-simulation instance (see createDepGraphSim) -- a closure
   // variable, not reactive `data`, so Alpine never wraps per-frame node
@@ -3829,6 +4039,8 @@ function app() {
   let _depGraphSim = null;
   // Same deal as _depGraphSim, for the per-binary call graph modal.
   let _callGraphSim = null;
+  // Same deal, for the BinDiff result modal's "Graph" view.
+  let _binDiffGraphSim = null;
   return {
     SEVS, SHORT,
     theme: localStorage.getItem("ifda-theme") || "midnight",
@@ -3906,6 +4118,7 @@ function app() {
     compareMode: false, compareA: "", compareB: "", compareResult: null, comparing: false, compareProgress: 0,
     functionDiffChartUrl: null,
     binDiffModal: false, binDiffLoading: false, binDiffError: "", binDiffResult: null, binDiffPath: "",
+    binDiffView: "table", binDiffSelected: null,
     binPairPathA: "", binPairPathB: "", binPairComparing: false, binPairError: "", binPairResult: null,
     archChartUrl: null, archChartCounts: {}, archChartFetching: false, archChartLastFetch: 0,
     // Same 12-color set as ifda/report/piechart.py's _PALETTE, so the live
@@ -5349,6 +5562,9 @@ function app() {
       this.binDiffError = "";
       this.binDiffResult = null;
       this.binDiffPath = displayLabel;
+      this.binDiffView = "table";
+      this.binDiffSelected = null;
+      if (_binDiffGraphSim) { _binDiffGraphSim.destroy(); _binDiffGraphSim = null; }
       try {
         const r = await this.apiFetch('/api/compare/binary-diff', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -5368,6 +5584,24 @@ function app() {
       this.binDiffModal = false;
       this.binDiffResult = null;
       this.binDiffError = "";
+      if (_binDiffGraphSim) { _binDiffGraphSim.destroy(); _binDiffGraphSim = null; }
+    },
+    // Switching to the Graph view (not opening the modal) is when the
+    // canvas first exists in the DOM (x-show, not x-if, so $refs.
+    // binDiffCanvas is there even on "table" -- but sizing a canvas that's
+    // display:none gives it a zero-size bounding rect, so the sim has to be
+    // created after the toggle, not up front in openBinDiff).
+    async setBinDiffGraphView() {
+      this.binDiffView = "graph";
+      this.binDiffSelected = null;
+      await this.$nextTick();
+      if (_binDiffGraphSim) { _binDiffGraphSim.destroy(); _binDiffGraphSim = null; }
+      const canvas = this.$refs.binDiffCanvas;
+      if (canvas && this.binDiffResult && this.binDiffResult.matches.length) {
+        _binDiffGraphSim = createBinDiffGraphSim(canvas, this.binDiffResult.matches, (m) => {
+          this.binDiffSelected = m;
+        });
+      }
     },
     // compare-scan's other compare mode: two arbitrary binary paths on
     // disk, no scan job on either side (service/binarycompare.go's
