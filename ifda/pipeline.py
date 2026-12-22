@@ -27,6 +27,7 @@ from .vuln import (
     scan_configs,
 )
 from .vuln.cve import extract_sbom, correlate_kernel_cve
+from .vuln.kernel_hardening import scan_kernel_hardening
 from .vuln.crossbinary import detect_cross_binary_taint
 from .inventory import (
     scan_secrets, detect_kernel_version, list_all_files, summarize_arch_endian, audit_busybox,
@@ -395,6 +396,17 @@ def analyze(target: str, triage_path: str | None = None, progress=None,
     # for why that checker can silently miss modern toolchain-built banners.
     try:
         report.findings.extend(correlate_kernel_cve(report.kernel_version))
+    except Exception:
+        pass
+
+    # Kernel compile-time hardening posture (KASLR, stack protector, seccomp,
+    # module signing, ...) -- a materially different signal from the CVE
+    # correlation just above: a fully patched kernel can still ship with every
+    # mitigation compiled out. See vuln/kernel_hardening.py for the embedded
+    # IKCONFIG extraction this is built on; silently empty if the firmware's
+    # kernel wasn't built with CONFIG_IKCONFIG (common on real IoT firmware).
+    try:
+        report.findings.extend(scan_kernel_hardening(target))
     except Exception:
         pass
 
