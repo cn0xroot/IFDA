@@ -40,8 +40,10 @@ The Chinese UI is shown in
 
 | Components, with every linked CVE |
 |---|
-| [![Component list — each detected third-party library/version with every CVE linked to it](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
-| The Components view lists every detected third-party library and version (SBOM-style) with every CVE matched against it, linked out to the CVE database tab — see also [`components-cves-1-en.png`](docs/screenshots/components-cves-1-en.png) and [`components-cves-3-en.png`](docs/screenshots/components-cves-3-en.png) for more of the same scan's list. **These are cve-bin-tool's version-based matches — a CVE listed here is not confirmed to actually affect this build; verify each one manually before acting on it.** |
+| The Components view lists every detected third-party library and version (SBOM-style) with every CVE matched against it, linked out to the CVE database tab. **These are cve-bin-tool's version-based matches — a CVE listed here is not confirmed to actually affect this build; verify each one manually before acting on it.** |
+| [![Component list, part 1 — each detected third-party library/version with every CVE linked to it](docs/screenshots/components-cves-1-en.png)](docs/screenshots/components-cves-1-en.png) |
+| [![Component list, part 2](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
+| [![Component list, part 3](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
 
 ## Iteration 1 scope
 
