@@ -211,8 +211,9 @@ class InitScript:
 class BusyboxAudit:
     """FR-INV: what this firmware's busybox build actually provides vs a
     reference BusyBox applet list, plus what else lives in bin/sbin, plus
-    every /etc/init.d script -- three views onto "what commands does this
-    device actually have" that the ELF-only Binaries tab can't answer.
+    every /etc/init.d script and every udev rules.d file -- four views onto
+    "what commands does this device actually have, and what fires them at
+    boot/hotplug" that the ELF-only Binaries tab can't answer.
 
     See ifda/inventory/busybox_audit.py for how each field is derived.
     """
@@ -222,8 +223,15 @@ class BusyboxAudit:
     missing: list[str] = field(default_factory=list)        # reference applets NOT found ("crippled")
     extra_commands: list[ExtraCommand] = field(default_factory=list)
     init_scripts: list[InitScript] = field(default_factory=list)
+    # udev rules.d files (RUN+= hooks, device-node permission overrides --
+    # same "what does this actually do at boot/hotplug" audit question as
+    # init_scripts, just for udev instead of init). Reuses InitScript's
+    # shape (path/content/truncated) rather than a new dataclass since a
+    # rules file is just more source text to dump for a human to read.
+    udev_rules: list[InitScript] = field(default_factory=list)
     truncated_extra: bool = False
     truncated_init: bool = False
+    truncated_udev: bool = False
 
 
 @dataclass

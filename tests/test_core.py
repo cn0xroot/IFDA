@@ -817,6 +817,33 @@ def test_busybox_audit_init_scripts(tmp_path):
     assert script.truncated is False
 
 
+def test_busybox_audit_udev_rules(tmp_path):
+    """.../udev/rules.d/*.rules files are captured the same way init.d
+    scripts are (RUN+= hooks and device-node MODE= overrides are exactly
+    the kind of "what actually happens here" an analyst wants to read,
+    same as an init script); a same-named rules.d under an unrelated
+    parent directory must not be picked up."""
+    from ifda.inventory import audit_busybox
+
+    rules_d = tmp_path / "lib" / "udev" / "rules.d"
+    rules_d.mkdir(parents=True)
+    (rules_d / "99-usb-storage.rules").write_text(
+        'SUBSYSTEM=="block", RUN+="/etc/init.d/automount.sh"\n'
+    )
+    # Same leaf directory name, but not udev's -- must be ignored.
+    other_rules_d = tmp_path / "etc" / "some-other-tool" / "rules.d"
+    other_rules_d.mkdir(parents=True)
+    (other_rules_d / "unrelated.rules").write_text("not a udev rule\n")
+
+    audit = audit_busybox(str(tmp_path), [])
+
+    assert len(audit.udev_rules) == 1
+    rule = audit.udev_rules[0]
+    assert rule.path.endswith("99-usb-storage.rules")
+    assert "RUN+=" in rule.content
+    assert rule.truncated is False
+
+
 def test_is_config_file_by_extension_and_path(tmp_path):
     from ifda.inventory import is_config_file
 

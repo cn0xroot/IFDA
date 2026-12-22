@@ -1819,6 +1819,9 @@
               <div class="card clickable" @click="tab='busybox'">
                 <div class="n" x-text="initScripts.length"></div><div class="l" x-text="t('dash_busybox_init')"></div>
               </div>
+              <div class="card clickable" @click="tab='busybox'">
+                <div class="n" x-text="udevRules.length"></div><div class="l" x-text="t('dash_busybox_udev')"></div>
+              </div>
             </div>
           </div>
 
@@ -2398,6 +2401,17 @@
             </details>
           </template>
           <p class="meta" x-show="busyboxAudit.truncated_init" x-text="t('busybox_initd_list_truncated')"></p>
+
+          <h3 x-text="t('busybox_udev_h')"></h3>
+          <template x-if="!udevRules.length"><div class="empty" x-text="t('busybox_udev_none')"></div></template>
+          <template x-for="s in udevRules" :key="s.path">
+            <details style="margin-bottom:8px">
+              <summary style="cursor:pointer" x-text="shortPath(s.path)"></summary>
+              <pre class="code" style="max-height:50vh" x-html="highlightPreview(s.content, detectPreviewLang(s.path, s.content))"></pre>
+              <p class="meta" x-show="s.truncated" x-text="t('busybox_udev_truncated')"></p>
+            </details>
+          </template>
+          <p class="meta" x-show="busyboxAudit.truncated_udev" x-text="t('busybox_udev_list_truncated')"></p>
         </div>
 
         <!-- SERVICES -->
@@ -2784,6 +2798,7 @@ const I18N = {
   dash_busybox_missing: { en: "Missing (crippled)",                    zh: "被移除指令数" },
   dash_busybox_extra:   { en: "Extra commands",                        zh: "自有指令数" },
   dash_busybox_init:    { en: "init.d scripts",                        zh: "init 初始化脚本数" },
+  dash_busybox_udev:    { en: "udev rules.d files",                    zh: "udev 规则文件数" },
   dash_services_h:      { en: "Network services",                     zh: "网络服务识别" },
   dash_services_count:  { en: "Services identified",                  zh: "已识别服务数" },
   dash_services_ports:  { en: "Open ports",                           zh: "开放端口数" },
@@ -2859,6 +2874,11 @@ const I18N = {
   busybox_initd_truncated: { en: "(content truncated)",               zh: "(内容已截断)" },
   busybox_initd_list_truncated: { en: "Script list truncated — too many init.d scripts to show all.",
                                    zh: "脚本列表已截断——init.d 脚本数量过多，未能全部显示。" },
+  busybox_udev_h:      { en: "udev rules.d files",                    zh: "udev rules.d 规则文件" },
+  busybox_udev_none:   { en: "No udev rules.d files found in this target.", zh: "该目标中没有找到 udev rules.d 规则文件。" },
+  busybox_udev_truncated: { en: "(content truncated)",                zh: "(内容已截断)" },
+  busybox_udev_list_truncated: { en: "Rule list truncated — too many udev rules.d files to show all.",
+                                  zh: "规则列表已截断——udev rules.d 文件数量过多，未能全部显示。" },
   tab_services:         { en: "Services",                             zh: "服务识别" },
   services_h:           { en: "Network service identification",      zh: "网络服务识别" },
   services_hint:        { en: "Static analysis, not a live scan — which known web/SSH/FTP/Telnet/SOAP/DNS/SNMP/UPnP/WiFi-management daemon is actually present, its version (from an embedded banner string, never guessed), and its best-effort inferred listening port(s) (config file / inetd.conf-style entry / init.d start flag / well-known default, in that order of preference).",
@@ -3685,7 +3705,7 @@ function app() {
     // BusyBox applet audit + bin/sbin extra commands + /etc/init.d dump
     // (see ifda/inventory/busybox_audit.py) -- small enough to load whole,
     // unlike findings/files.
-    busyboxAudit: { has_busybox: false, compiled_in: [], missing: [], extra_commands: [], init_scripts: [] },
+    busyboxAudit: { has_busybox: false, compiled_in: [], missing: [], extra_commands: [], init_scripts: [], udev_rules: [] },
     // Identified network services (web/SSH/FTP/Telnet/SOAP/DNS/SNMP/UPnP/
     // WiFi daemons -- see ifda/inventory/service_id.py) -- small enough to
     // load whole, unlike findings/files.
@@ -4511,6 +4531,7 @@ function app() {
     get configFileCount() { return this.filesStringsAll.filter(f => f.kind === "config").length; },
     get extraCommands() { return this.busyboxAudit.extra_commands || []; },
     get initScripts() { return this.busyboxAudit.init_scripts || []; },
+    get udevRules() { return this.busyboxAudit.udev_rules || []; },
     // Every distinct bin/sbin directory an extra command was found under
     // ("不同路径下的bin/sbin文件夹" -- there's usually more than one: /bin,
     // /usr/bin, /usr/sbin, vendor-specific ones), for the directory filter.

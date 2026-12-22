@@ -290,7 +290,8 @@ go build -o ifda-service .                 # Go 1.22+，仅首次需要
 - **文件列表** —— 完整非 ELF 文件清单，按类型筛选（binary/script/**config**/
   symlink/other）；点击某行在其下方展开语法高亮的源码预览。
 - **BusyBox** —— 已编译指令 vs. 参考列表得出的"被阉割"指令、任意层级 bin/sbin
-  目录下的额外可执行文件、`/etc/init.d` 脚本源码。
+  目录下的额外可执行文件、`/etc/init.d` 脚本源码,以及每个
+  `.../udev/rules.d/*.rules` 规则文件源码(RUN+= 热插拔钩子、MODE= 设备节点权限覆盖)。
 - **服务识别** —— 纯静态分析识别出的网络服务（服务名/类别/版本号/端口/端口来源/
   二进制路径），支持按类别筛选+关键字搜索。
 - **CVE 漏洞库** —— 独立于任何扫描，浏览工具实际能匹配到的 CVE 覆盖范围
@@ -381,7 +382,7 @@ Sonnet)在用,这些 AI 功能也是在这个网关上测的。Claude 系模型�
 | FR-INT-1 REST API + 队列 + Web UI（仪表盘、筛选、分诊、SSE） | ✅（Go 服务层，Alpine.js） | `service/` |
 | FR-ING-4 批量提交 + 去重缓存 | ✅（worker + 路径-mtime 缓存） | `service/job.go` |
 | 配置文件分类 + 内容安全加固审计 | ✅（类型分类；内容规则覆盖 telnet/匿名FTP/debug/SNMP默认团体名/TLS校验关闭/WPS/UPnP） | `inventory/firmware_meta.py`, `vuln/config_audit.py` |
-| BusyBox 指令审计 | ✅（已编译 vs. 参考列表对比、额外 bin/sbin 可执行文件、init.d 脚本导出） | `inventory/busybox_audit.py` |
+| BusyBox 指令审计 | ✅（已编译 vs. 参考列表对比、额外 bin/sbin 可执行文件、init.d 脚本导出、udev rules.d 规则导出） | `inventory/busybox_audit.py` |
 | 证书检测 | ✅（用 `cryptography` 逐张判断 RSA/非 RSA，支持证书链/bundle） | `inventory/secrets.py` |
 | 网络服务识别 | ✅（纯静态分析；版本号取自内嵌 banner，端口按 UCI/inetd/init.d 参数/默认值推断） | `inventory/service_id.py` |
 | 剥离二进制函数边界恢复 | ✅（直接调用发现 + prologue 识别，ARM/Thumb 自动判定） | `re/disasm.py` |

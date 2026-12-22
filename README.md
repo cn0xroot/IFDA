@@ -450,7 +450,9 @@ server path *or* upload a file, then watch live SSE progress and explore:
   **config**/symlink/other); click a row to expand a syntax-highlighted
   source preview inline.
 - **BusyBox** — compiled-in vs. reference-list "crippled" applets, extra
-  bin/sbin executables at any tree depth, and `/etc/init.d` script source.
+  bin/sbin executables at any tree depth, `/etc/init.d` script source, and
+  every `.../udev/rules.d/*.rules` file's source (RUN+= hotplug hooks,
+  device-node MODE= overrides).
 - **Network Services** — statically identified services (name/category/
   banner-derived version/port/port-source/binary path), filterable by
   category with keyword search.
@@ -550,7 +552,7 @@ Anthropic wire format will do — the link is just the one I've been using.
 | FR-INT-1 REST API + queue + web UI (dashboard, filtering, triage, SSE) | ✅ (Go service layer, Alpine.js) | `service/` |
 | FR-ING-4 Batch submission + dedup cache | ✅ (workers + path-mtime cache) | `service/job.go` |
 | Config-file classification & content hardening audit | ✅ (kind classification; content rule for telnet/anonymous-FTP/debug/SNMP-default-community/TLS-verify-off/WPS/UPnP) | `inventory/firmware_meta.py`, `vuln/config_audit.py` |
-| BusyBox applet audit | ✅ (compiled vs. reference-list diff, extra bin/sbin executables, init.d dump) | `inventory/busybox_audit.py` |
+| BusyBox applet audit | ✅ (compiled vs. reference-list diff, extra bin/sbin executables, init.d dump, udev rules.d dump) | `inventory/busybox_audit.py` |
 | Certificate detection | ✅ (per-certificate RSA/non-RSA counts via `cryptography`, bundle/chain-aware) | `inventory/secrets.py` |
 | Network service identification | ✅ (static-only; banner-derived versions, UCI/inetd/init.d-flag/default port inference) | `inventory/service_id.py` |
 | Stripped-binary function-boundary recovery | ✅ (direct-call + prologue discovery, ARM/Thumb auto-detection) | `re/disasm.py` |

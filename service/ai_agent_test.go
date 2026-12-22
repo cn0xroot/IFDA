@@ -42,6 +42,9 @@ func toolTestDB(t *testing.T) *ReportDB {
         "init_scripts": [
           {"path":"/etc/init.d/S50telnet","content":"#!/bin/sh\ntelnetd -l /bin/sh\n","truncated":false},
           {"path":"/etc/init.d/S10boot","content":"#!/bin/sh\necho boot\n","truncated":false}
+        ],
+        "udev_rules": [
+          {"path":"/lib/udev/rules.d/99-usb-storage.rules","content":"SUBSYSTEM==\"block\", RUN+=\"/etc/init.d/automount.sh\"\n","truncated":false}
         ]
       },
       "services": [
@@ -131,6 +134,28 @@ func TestToolInitScripts(t *testing.T) {
 	// A near-miss path should be helped along, not just rejected.
 	out = runTool(t, db, "read_init_script", `{"path":"/etc/init.d/nope"}`)
 	if !strings.Contains(out, "ERROR") || !strings.Contains(out, "S50telnet") {
+		t.Errorf("a wrong path should list the available ones: %s", out)
+	}
+}
+
+func TestToolUdevRules(t *testing.T) {
+	db := toolTestDB(t)
+
+	out := runTool(t, db, "list_udev_rules", `{}`)
+	if !strings.Contains(out, "99-usb-storage.rules") {
+		t.Errorf("listing should name the rules file: %s", out)
+	}
+	if strings.Contains(out, "RUN+=") {
+		t.Error("the listing must not dump rule bodies; that's read_udev_rule")
+	}
+
+	out = runTool(t, db, "read_udev_rule", `{"path":"/lib/udev/rules.d/99-usb-storage.rules"}`)
+	if !strings.Contains(out, "RUN+=") {
+		t.Errorf("reading should return the body: %s", out)
+	}
+
+	out = runTool(t, db, "read_udev_rule", `{"path":"/lib/udev/rules.d/nope.rules"}`)
+	if !strings.Contains(out, "ERROR") || !strings.Contains(out, "99-usb-storage.rules") {
 		t.Errorf("a wrong path should list the available ones: %s", out)
 	}
 }

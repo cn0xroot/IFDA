@@ -24,6 +24,8 @@ var jobScopedToolNames = map[string]bool{
 	"get_finding_detail": true,
 	"list_init_scripts":  true,
 	"read_init_script":   true,
+	"list_udev_rules":    true,
+	"read_udev_rule":     true,
 	"get_busybox_audit":  true,
 	"get_services":       true,
 }

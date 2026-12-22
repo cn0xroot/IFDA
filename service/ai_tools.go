@@ -28,7 +28,7 @@ const (
 	// maxToolDetailIDs bounds get_finding_detail, whose rows are large
 	// (full description + evidence + pseudocode each).
 	maxToolDetailIDs = 5
-	// maxInitScriptChars bounds one init.d script body.
+	// maxInitScriptChars bounds one init.d script or udev rules.d file body.
 	maxInitScriptChars = 8000
 	// maxToolListRows bounds the paginated busybox list sections.
 	maxToolListRows = 100
@@ -108,6 +108,21 @@ func aiTools() []aiToolDefinition {
 			Description: "Read the full text of one startup script listed by list_init_scripts.",
 			Schema: schemaObj(map[string]any{
 				"path": schemaStr("Exact script path as returned by list_init_scripts."),
+			}, "path"),
+		},
+		{
+			Name: "list_udev_rules",
+			Description: "List the device's udev rules.d files (RUN+= hotplug hooks, device-node permission " +
+				"overrides via MODE=) with their sizes. A rule's RUN+= can shell out at hotplug time, and " +
+				"rules routinely relax device-node permissions -- the same 'what actually happens here' audit " +
+				"question as an init.d script, just triggered by hotplug/udevadm instead of boot.",
+			Schema: schemaObj(map[string]any{}),
+		},
+		{
+			Name:        "read_udev_rule",
+			Description: "Read the full text of one udev rules.d file listed by list_udev_rules.",
+			Schema: schemaObj(map[string]any{
+				"path": schemaStr("Exact rules file path as returned by list_udev_rules."),
 			}, "path"),
 		},
 		{
@@ -209,6 +224,10 @@ func executeAITool(reportDB *ReportDB, jobID string, call toolCall) (result, sum
 		out, sum = toolListInitScripts(reportDB, jobID)
 	case "read_init_script":
 		out, sum = toolReadInitScript(reportDB, jobID, args)
+	case "list_udev_rules":
+		out, sum = toolListUdevRules(reportDB, jobID)
+	case "read_udev_rule":
+		out, sum = toolReadUdevRule(reportDB, jobID, args)
 	case "get_busybox_audit":
 		out, sum = toolBusyboxAudit(reportDB, jobID, args)
 	case "get_services":
@@ -357,6 +376,11 @@ type busyboxAudit struct {
 		Content   string `json:"content"`
 		Truncated bool   `json:"truncated"`
 	} `json:"init_scripts"`
+	UdevRules []struct {
+		Path      string `json:"path"`
+		Content   string `json:"content"`
+		Truncated bool   `json:"truncated"`
+	} `json:"udev_rules"`
 }
 
 func loadBusyboxAudit(reportDB *ReportDB, jobID string) (*busyboxAudit, error) {
@@ -413,6 +437,46 @@ func toolReadInitScript(reportDB *ReportDB, jobID string, args toolArgs) (string
 		args.Path, strings.Join(avail, "\n  ")), "read_init_script (not found)"
 }
 
+func toolListUdevRules(reportDB *ReportDB, jobID string) (string, string) {
+	a, err := loadBusyboxAudit(reportDB, jobID)
+	if err != nil {
+		return "ERROR: " + err.Error(), "list_udev_rules (failed)"
+	}
+	if len(a.UdevRules) == 0 {
+		return "No udev rules.d files were found in this firmware.", "list_udev_rules → 0"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d udev rules file(s):\n", len(a.UdevRules))
+	for _, s := range a.UdevRules {
+		fmt.Fprintf(&b, "  %s (%d bytes%s)\n", s.Path, len(s.Content),
+			map[bool]string{true: ", stored copy truncated", false: ""}[s.Truncated])
+	}
+	b.WriteString("\nUse read_udev_rule with an exact path to read one.\n")
+	return b.String(), fmt.Sprintf("list_udev_rules → %d file(s)", len(a.UdevRules))
+}
+
+func toolReadUdevRule(reportDB *ReportDB, jobID string, args toolArgs) (string, string) {
+	if args.Path == "" {
+		return "ERROR: path is required.", "read_udev_rule (no path)"
+	}
+	a, err := loadBusyboxAudit(reportDB, jobID)
+	if err != nil {
+		return "ERROR: " + err.Error(), "read_udev_rule (failed)"
+	}
+	for _, s := range a.UdevRules {
+		if s.Path == args.Path {
+			return fmt.Sprintf("%s:\n%s", s.Path, truncate(s.Content, maxInitScriptChars)),
+				"read_udev_rule " + shortToolPath(s.Path)
+		}
+	}
+	var avail []string
+	for _, s := range a.UdevRules {
+		avail = append(avail, s.Path)
+	}
+	return fmt.Sprintf("ERROR: no udev rules file at %q. Available paths:\n  %s",
+		args.Path, strings.Join(avail, "\n  ")), "read_udev_rule (not found)"
+}
+
 func toolBusyboxAudit(reportDB *ReportDB, jobID string, args toolArgs) (string, string) {
 	a, err := loadBusyboxAudit(reportDB, jobID)
 	if err != nil {
@@ -436,9 +500,9 @@ func toolBusyboxAudit(reportDB *ReportDB, jobID string, args toolArgs) (string, 
 	switch args.Section {
 	case "overview":
 		var b strings.Builder
-		fmt.Fprintf(&b, "has_busybox=%t\nbusybox_paths: %s\ncompiled_in_applets=%d\nmissing_applets=%d\nextra_commands=%d\ninit_scripts=%d\n",
+		fmt.Fprintf(&b, "has_busybox=%t\nbusybox_paths: %s\ncompiled_in_applets=%d\nmissing_applets=%d\nextra_commands=%d\ninit_scripts=%d\nudev_rules=%d\n",
 			a.HasBusybox, strings.Join(a.BusyboxPaths, ", "), len(a.CompiledIn), len(a.Missing),
-			len(a.ExtraCommands), len(a.InitScripts))
+			len(a.ExtraCommands), len(a.InitScripts), len(a.UdevRules))
 		b.WriteString("\nUse section=missing_applets or section=extra_commands (both paged) for the lists.\n")
 		return b.String(), "get_busybox_audit (overview)"
 	case "missing_applets":

@@ -1,4 +1,4 @@
-"""BusyBox applet audit + /etc/init.d script dump (FR-INV).
+"""BusyBox applet audit + /etc/init.d and udev rules.d dump (FR-INV).
 
 Embedded Linux firmware conventionally implements most standard utilities as
 busybox applets rather than standalone binaries (see ../vuln/backdoor.py for
@@ -29,7 +29,11 @@ names in a busybox build with thousands of unrelated strings.
 Also collects every /etc/init.d (or vendor equivalent) script's source, since
 "what does this init script actually do" is a very common firmware-audit
 question and there was previously no way to see script content without
-downloading the extracted tree yourself.
+downloading the extracted tree yourself. Same reasoning for every
+.../udev/rules.d/*.rules file: a udev rule's RUN+= can shell out at hotplug
+time, and rules routinely relax device-node permissions (MODE=), both worth
+the same "read it, don't just infer from the filename" treatment as an
+init.d script.
 """
 
 from __future__ import annotations
@@ -42,10 +46,17 @@ from ..model import BusyboxAudit, ExtraCommand, InitScript
 
 _BIN_DIR_NAMES = {"bin", "sbin"}
 _INITD_DIR_NAME = "init.d"
+# udev ships rules under .../udev/rules.d/ -- checking both the directory's
+# own name and its parent's avoids matching some unrelated vendor "rules.d"
+# (e.g. a packaging tool's drop-in config dir) that happens to share the
+# leaf name but isn't udev's.
+_UDEV_RULES_DIR_NAME = "rules.d"
+_UDEV_PARENT_DIR_NAME = "udev"
 
 _MAX_EXTRA_COMMANDS = 2000
 _MAX_INIT_SCRIPTS = 500
-_INIT_SCRIPT_SIZE_CAP = 512 * 1024  # displayed source per script
+_MAX_UDEV_RULES = 500
+_INIT_SCRIPT_SIZE_CAP = 512 * 1024  # displayed source per script/rules file
 
 # Reference list of known BusyBox applet names (union across recent versions;
 # not exhaustive -- BusyBox has ~380 -- but broad enough that "missing from
@@ -139,7 +150,9 @@ def audit_busybox(target: str, busybox_paths: list[str], max_entries: int = 2000
         base = os.path.basename(root)
         is_bin_dir = audit.has_busybox and base in _BIN_DIR_NAMES
         is_initd = base == _INITD_DIR_NAME
-        if not is_bin_dir and not is_initd:
+        is_udev_rules = (base == _UDEV_RULES_DIR_NAME
+                          and os.path.basename(os.path.dirname(root)) == _UDEV_PARENT_DIR_NAME)
+        if not is_bin_dir and not is_initd and not is_udev_rules:
             continue
         for f in files:
             if n >= max_entries:
@@ -149,16 +162,25 @@ def audit_busybox(target: str, busybox_paths: list[str], max_entries: int = 2000
 
             if is_initd:
                 if len(audit.init_scripts) < _MAX_INIT_SCRIPTS:
-                    _collect_init_script(path, audit)
+                    _collect_script(path, audit.init_scripts)
                 else:
                     audit.truncated_init = True
+
+            if is_udev_rules:
+                if len(audit.udev_rules) < _MAX_UDEV_RULES:
+                    _collect_script(path, audit.udev_rules)
+                else:
+                    audit.truncated_udev = True
 
             if is_bin_dir:
                 _collect_extra_command(path, f, target, compiled_in_set, audit, file_kind_map)
     return audit
 
 
-def _collect_init_script(path: str, audit: BusyboxAudit) -> None:
+def _collect_script(path: str, dest: list[InitScript]) -> None:
+    """Dump one init.d script or udev rules.d file's source into `dest`
+    (audit.init_scripts or audit.udev_rules) -- same shape, same caps,
+    whichever boot/hotplug-trigger directory it came from."""
     # Same reasoning as every other tree-walker in this codebase: a device
     # node/FIFO/socket must never be opened, or read() blocks forever.
     if os.path.islink(path) or not os.path.isfile(path):
@@ -170,7 +192,7 @@ def _collect_init_script(path: str, audit: BusyboxAudit) -> None:
         return
     truncated = len(data) > _INIT_SCRIPT_SIZE_CAP
     content = data[:_INIT_SCRIPT_SIZE_CAP].decode("utf-8", "replace")
-    audit.init_scripts.append(InitScript(path=path, content=content, truncated=truncated))
+    dest.append(InitScript(path=path, content=content, truncated=truncated))
 
 
 def _collect_extra_command(path: str, name: str, target: str, compiled_in_set: set[str],
