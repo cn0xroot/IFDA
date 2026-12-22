@@ -173,6 +173,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/jobs/{id}/findings", a.auth(a.getFindings))
 	mux.HandleFunc("GET /api/jobs/{id}/binaries", a.auth(a.getBinaries))
 	mux.HandleFunc("GET /api/jobs/{id}/binary", a.auth(a.getBinary))
+	mux.HandleFunc("GET /api/jobs/{id}/callgraph", a.auth(a.getCallGraph))
 	mux.HandleFunc("GET /api/jobs/{id}/scripts", a.auth(a.getScripts))
 	mux.HandleFunc("GET /api/jobs/{id}/components", a.auth(a.getComponents))
 	mux.HandleFunc("GET /api/jobs/{id}/files", a.auth(a.getFiles))
