@@ -1887,7 +1887,7 @@
             <button :class="{active:tab==='services'}" @click="tab='services'">
               <span x-text="t('tab_services')"></span><span class="cnt" x-text="fmtNum(services.length)"></span></button>
             <button :class="{active:tab==='depgraph'}" @click="tab='depgraph'; loadDepGraph()">
-              <span x-text="t('tab_depgraph')"></span><span class="cnt" x-text="fmtNum(depGraph ? depGraph.nodes.length : 0)"></span></button>
+              <span x-text="t('tab_depgraph')"></span><span class="cnt" x-text="fmtNum(summary.dep_graph_nodes)"></span></button>
           </nav>
         </div>
 
@@ -1951,6 +1951,9 @@
             </div>
             <div class="card" :class="{clickable: cveCount>0}" @click="cveCount>0 && goToCves()">
               <div class="n" x-text="fmtNum(cveCount)"></div><div class="l" x-text="t('card_cves')"></div>
+            </div>
+            <div class="card" :class="{clickable: summary.dep_graph_nodes>0}" @click="summary.dep_graph_nodes>0 && (tab='depgraph', loadDepGraph())">
+              <div class="n" x-text="fmtNum(summary.dep_graph_nodes)"></div><div class="l" x-text="t('tab_depgraph')"></div>
             </div>
           </div>
           <div class="fwmeta" x-show="summary.kernel_version || summary.arch_summary || summary.file_count">

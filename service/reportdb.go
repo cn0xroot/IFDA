@@ -497,16 +497,17 @@ type Summary struct {
 	CVECount         int             `json:"cve_count"`
 	ServiceCount     int             `json:"service_count"`
 	OpenPortCount    int             `json:"open_port_count"`
+	DepGraphNodes    int             `json:"dep_graph_nodes"`
 }
 
 func (r *ReportDB) GetSummary(jobID string) (*Summary, error) {
 	s := &Summary{BySeverity: map[string]int{}, ByVulnClass: map[string]int{}}
 	row := r.db.QueryRow(`SELECT target, tool_version, generated_at, kernel_version, arch_summary,
-		endian_summary, file_count, firmware_size, cert_count, rsa_cert_count, services, dir_breakdown, dir_chart_renderer
+		endian_summary, file_count, firmware_size, cert_count, rsa_cert_count, services, dir_breakdown, dir_chart_renderer, dep_graph
 		FROM report_meta WHERE job_id = ?`, jobID)
-	var kv, as, es, svc, dbk, dcr sql.NullString
+	var kv, as, es, svc, dbk, dcr, dg sql.NullString
 	var fc, fs, cc, rcc sql.NullInt64
-	if err := row.Scan(&s.Target, &s.ToolVersion, &s.GeneratedAt, &kv, &as, &es, &fc, &fs, &cc, &rcc, &svc, &dbk, &dcr); err != nil {
+	if err := row.Scan(&s.Target, &s.ToolVersion, &s.GeneratedAt, &kv, &as, &es, &fc, &fs, &cc, &rcc, &svc, &dbk, &dcr, &dg); err != nil {
 		if err == sql.ErrNoRows {
 			return s, nil // report not ingested (yet) — empty summary, not an error
 		}
@@ -517,6 +518,17 @@ func (r *ReportDB) GetSummary(jobID string) (*Summary, error) {
 	s.CertCount, s.RsaCertCount = int(cc.Int64), int(rcc.Int64)
 	s.DirBreakdown = orEmptyArray(json.RawMessage(dbk.String))
 	s.DirChartRenderer = dcr.String
+	if dg.Valid && dg.String != "" {
+		// Only the node count is wanted here (dashboard/tab badge) -- avoid
+		// decoding each node's own fields by unmarshaling the "nodes" array
+		// as raw, uninterpreted elements and just counting them.
+		var g struct {
+			Nodes []json.RawMessage `json:"nodes"`
+		}
+		if json.Unmarshal([]byte(dg.String), &g) == nil {
+			s.DepGraphNodes = len(g.Nodes)
+		}
+	}
 	if svc.Valid && svc.String != "" {
 		var services []struct {
 			Ports []int `json:"ports"`
