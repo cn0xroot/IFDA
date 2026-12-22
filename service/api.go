@@ -154,6 +154,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/jobs/{id}/file-content", a.auth(a.getFileContent))
 	mux.HandleFunc("GET /api/jobs/{id}/busybox", a.auth(a.getBusyboxAudit))
 	mux.HandleFunc("GET /api/jobs/{id}/services", a.auth(a.getServices))
+	mux.HandleFunc("GET /api/jobs/{id}/dep-graph", a.auth(a.getDepGraph))
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.auth(a.events))
 	mux.HandleFunc("POST /api/jobs/{id}/triage", a.auth(a.setTriage))
 	mux.HandleFunc("POST /api/jobs/{id}/pause", a.auth(a.pauseJob))
@@ -661,6 +662,30 @@ func (a *API) getServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err := a.reportDB.GetServices(job.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(data)
+}
+
+// getDepGraph serves the dependency relationship graph (FR-INV, "关联图"):
+// binaries/shared libraries/config files as nodes, centered on the scanned
+// target's root, with containment plus "needs" (DT_NEEDED resolved by
+// basename) and "reads" (a binary's strings mentioning a config file's
+// basename) edges -- see ifda/report/depgraph.py.
+func (a *API) getDepGraph(w http.ResponseWriter, r *http.Request) {
+	job, ok := a.store.Get(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "job not found")
+		return
+	}
+	if job.Status != StatusCompleted {
+		writeErr(w, http.StatusConflict, "report not ready (job "+string(job.Status)+")")
+		return
+	}
+	data, err := a.reportDB.GetDepGraph(job.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

@@ -34,6 +34,7 @@ from .inventory import (
 )
 from .scripts import scan_scripts, scan_lang_scripts, list_scripts, list_lang_scripts
 from .fs import scan_filesystem
+from .report.depgraph import build_dep_graph
 
 # Full function-level disassembly is O(binary size): past this many bytes it
 # stops paying for itself. A desktop-class embed (Chromium/V8/Electron in an
@@ -374,6 +375,18 @@ def analyze(target: str, triage_path: str | None = None, progress=None,
         report.firmware_size = sum(f.size for f in report.files)
         report.cert_count, report.rsa_cert_count = count_certificates(target)
         report.dir_breakdown = top_level_dir_breakdown(report.files, target)
+    except Exception:
+        pass
+
+    # Dependency relationship graph (FR-INV, "关联图"): binaries/shared
+    # libraries/config files as nodes, centered on the root, with both
+    # containment and the real cross-cutting "needs"/"reads" edges -- see
+    # ifda/report/depgraph.py. Needs dir_breakdown (just computed above) for
+    # its hub nodes, so this must run after the firmware-meta stage.
+    emit("dep-graph", 87, "building dependency graph")
+    try:
+        report.dep_graph = build_dep_graph(
+            report.binaries, report.files, report.dir_breakdown, target)
     except Exception:
         pass
 

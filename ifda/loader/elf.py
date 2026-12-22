@@ -102,12 +102,13 @@ def load_elf(path: str, max_strings: int = 5000) -> BinaryInfo:
         info.bits = elf.elfclass
         info.endian = _ENDIAN.get(elf.header["e_ident"]["EI_DATA"], "")
         info.arch = _MACHINE.get(elf["e_machine"], elf["e_machine"])
-        info.is_library = elf["e_type"] == "ET_DYN" and not _has_entry_main(elf)
+        info.is_library = elf["e_type"] == "ET_DYN" and not _is_pie_executable(elf)
         info.abi = _abi(elf)
 
         imports, exports = _symbols(elf)
         info.imports = sorted(imports)
         info.exports = sorted(exports)
+        info.needed_libs = _needed_libs(elf)
 
         # Strings: pull from the whole file (cheap, catches .rodata + data).
         fh.seek(0)
@@ -118,13 +119,34 @@ def load_elf(path: str, max_strings: int = 5000) -> BinaryInfo:
     return info
 
 
-def _has_entry_main(elf: ELFFile) -> bool:
-    # Heuristic: ET_DYN with a defined `main` is a PIE executable, not a lib.
+def _needed_libs(elf: ELFFile) -> list[str]:
+    """DT_NEEDED entries from the dynamic section, in link order (duplicates
+    dropped, order preserved) -- e.g. ["libselinux.so.1", "libc.so.6"]."""
+    out: list[str] = []
     for sec in elf.iter_sections():
-        if isinstance(sec, SymbolTableSection):
-            for sym in sec.iter_symbols():
-                if sym.name == "main" and sym["st_shndx"] != "SHN_UNDEF":
-                    return True
+        if not isinstance(sec, DynamicSection):
+            continue
+        for tag in sec.iter_tags():
+            if tag.entry.d_tag == "DT_NEEDED" and tag.needed not in out:
+                out.append(tag.needed)
+    return out
+
+
+def _is_pie_executable(elf: ELFFile) -> bool:
+    """Tell a PIE executable from a real shared library when e_type is
+    ET_DYN for both -- the same test file(1)/readelf use: a PIE executable
+    still carries a PT_INTERP segment naming its dynamic linker (it's meant
+    to be run directly, unlike a .so meant to be dlopen'd/linked into
+    something else). Doesn't depend on symbols, unlike the `main`-symbol
+    heuristic this replaces, which missed every *stripped* PIE binary (no
+    `main` left to find) -- e.g. a stock stripped /bin/ls was misclassified
+    as a library. (A fully static PIE binary, rare in IoT firmware, has no
+    interpreter either and would still be missed -- not worth a special case
+    here.)
+    """
+    for seg in elf.iter_segments():
+        if seg["p_type"] == "PT_INTERP":
+            return True
     return False
 
 
