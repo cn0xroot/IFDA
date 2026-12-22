@@ -158,6 +158,20 @@ func (r *ReportDB) migrate() error {
 			started_at TEXT NOT NULL,
 			finished_at TEXT
 		)`,
+		// API tokens (FR-MCP-AUTH): long-lived bearer credentials for the MCP
+		// server endpoint, independent of the browser login session (see
+		// auth.go) -- a token stays valid until explicitly revoked, so an AI
+		// client's connection isn't tied to anyone staying logged in. Stored
+		// as a one-way hash, like the login password, never the plaintext
+		// token (see mcp_token.go).
+		`CREATE TABLE IF NOT EXISTS api_tokens (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			token_hash TEXT NOT NULL UNIQUE,
+			created_at TEXT NOT NULL,
+			last_used_at TEXT,
+			revoked_at TEXT
+		)`,
 	}
 	for _, s := range stmts {
 		if _, err := r.db.Exec(s); err != nil {
@@ -815,6 +829,103 @@ func (r *ReportDB) DeleteProvider(id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// APIToken is one MCP bearer credential (FR-MCP-AUTH). TokenHash is the
+// sha256 hex digest of the plaintext token -- see mcp_token.go for why a
+// plain hash (no per-token salt) is the right tradeoff here, unlike the
+// PBKDF2+salt scheme auth.go uses for human passwords.
+type APIToken struct {
+	ID         string
+	Name       string
+	TokenHash  string
+	CreatedAt  string
+	LastUsedAt string // "" if never used
+	RevokedAt  string // "" if still active
+}
+
+// APITokenPublic is what the settings UI is allowed to see: never the hash,
+// since that's the one value that lets anyone impersonate the token holder
+// if it leaked (even though it isn't the plaintext, a stolen hash is
+// trivially replayable -- this is a Bearer scheme, not a signature).
+type APITokenPublic struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	CreatedAt  string `json:"created_at"`
+	LastUsedAt string `json:"last_used_at,omitempty"`
+	Revoked    bool   `json:"revoked"`
+}
+
+func (t APIToken) Public() APITokenPublic {
+	return APITokenPublic{ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, Revoked: t.RevokedAt != ""}
+}
+
+// CreateAPIToken inserts a new token record. Callers must have already
+// generated the plaintext (returned to the user exactly once) and hashed it
+// -- ReportDB never sees or stores plaintext token material.
+func (r *ReportDB) CreateAPIToken(t APIToken) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, err := r.db.Exec(`INSERT INTO api_tokens (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)`,
+		t.ID, t.Name, t.TokenHash, t.CreatedAt)
+	return err
+}
+
+// ListAPITokens returns every token (active and revoked) newest first, for
+// the settings panel -- revoked ones stay listed (not deleted) so an admin
+// can still see "this one was issued, then revoked on <date>".
+func (r *ReportDB) ListAPITokens() ([]APIToken, error) {
+	rows, err := r.db.Query(`SELECT id, name, token_hash, created_at, COALESCE(last_used_at, ''), COALESCE(revoked_at, '')
+		FROM api_tokens ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []APIToken
+	for rows.Next() {
+		var t APIToken
+		if err := rows.Scan(&t.ID, &t.Name, &t.TokenHash, &t.CreatedAt, &t.LastUsedAt, &t.RevokedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// RevokeAPIToken marks a token permanently invalid. Rows are kept (not
+// deleted) for audit history; CheckAPIToken excludes anything with a
+// non-null revoked_at.
+func (r *ReportDB) RevokeAPIToken(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := r.db.Exec(`UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, now, id)
+	return err
+}
+
+// CheckAPIToken looks up a token by its hash and reports the owning token's
+// id if it exists and hasn't been revoked. A plain indexed equality lookup
+// (not a constant-time comparison loop) is fine here -- unlike a login
+// password, the thing being compared is itself 256 bits of random data, so
+// there is no low-entropy secret for a timing side-channel to narrow down.
+func (r *ReportDB) CheckAPIToken(tokenHash string) (string, bool) {
+	var id string
+	err := r.db.QueryRow(`SELECT id FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL`, tokenHash).Scan(&id)
+	if err != nil {
+		return "", false
+	}
+	return id, true
+}
+
+// TouchAPIToken records that a token was just used. Called after a
+// successful MCP request completes, outside the request's critical path --
+// losing an update to a crash or a concurrent write is harmless, it only
+// makes "last used" a little stale.
+func (r *ReportDB) TouchAPIToken(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now().UTC().Format(time.RFC3339)
+	r.db.Exec(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now, id)
 }
 
 // AIAnalysis is one job's cached AI-analysis result (at most one row per

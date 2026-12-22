@@ -134,6 +134,31 @@ func (a *API) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// mcpAuth guards the MCP server endpoint (FR-MCP-AUTH). Deliberately
+// separate from auth(): an MCP client is a long-lived credential in
+// someone's AI tool config, not a browser holding a session cookie-like
+// token from a recent login, so it is checked against api_tokens (see
+// mcp_token.go/reportdb.go), never against authStore's session table. A nil
+// reportDB can't happen in practice (every API has one), so unlike auth()
+// there is no "login disabled -> skip the check" bypass here: an MCP token
+// is the only credential this endpoint ever accepts.
+func (a *API) mcpAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if got == "" {
+			writeErr(w, http.StatusUnauthorized, "missing MCP token (Authorization: Bearer <token>)")
+			return
+		}
+		id, ok := a.reportDB.CheckAPIToken(hashAPIToken(got))
+		if !ok {
+			writeErr(w, http.StatusUnauthorized, "invalid or revoked MCP token")
+			return
+		}
+		go a.reportDB.TouchAPIToken(id) // best-effort, off the request's critical path
+		next(w, r)
+	}
+}
+
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/captcha", a.getCaptcha)
 	mux.HandleFunc("POST /api/login", a.login)
@@ -173,6 +198,10 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/models", a.auth(a.fetchAIModels))
 	mux.HandleFunc("GET /api/jobs/{id}/ai-analysis", a.auth(a.getAIAnalysis))
 	mux.HandleFunc("POST /api/jobs/{id}/ai-analysis", a.auth(a.runAIAnalysis))
+	mux.HandleFunc("GET /api/mcp-tokens", a.auth(a.listMCPTokens))
+	mux.HandleFunc("POST /api/mcp-tokens", a.auth(a.createMCPToken))
+	mux.HandleFunc("DELETE /api/mcp-tokens/{id}", a.auth(a.revokeMCPToken))
+	mux.HandleFunc("POST /api/mcp", a.mcpAuth(a.handleMCP))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		// moria_version is the banner of the binary the extract pipeline will
 		// actually run ("" when there is none), not a bool: the frontend only
