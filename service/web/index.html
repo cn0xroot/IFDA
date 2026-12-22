@@ -1981,19 +1981,19 @@
           <div class="distro" x-show="busyboxAudit.has_busybox">
             <h3 x-text="t('dash_busybox_h')"></h3>
             <div class="cards">
-              <div class="card clickable" @click="tab='busybox'">
+              <div class="card clickable" @click="goToBusybox('busyboxApplets', true)">
                 <div class="n sev-low" x-text="busyboxAudit.compiled_in.length"></div><div class="l" x-text="t('dash_busybox_compiled')"></div>
               </div>
-              <div class="card clickable" @click="tab='busybox'">
+              <div class="card clickable" @click="goToBusybox('busyboxApplets', false)">
                 <div class="n sev-crit" x-text="busyboxAudit.missing.length"></div><div class="l" x-text="t('dash_busybox_missing')"></div>
               </div>
-              <div class="card clickable" @click="tab='busybox'">
+              <div class="card clickable" @click="goToBusybox('busyboxExtra', false)">
                 <div class="n" x-text="extraCommands.length"></div><div class="l" x-text="t('dash_busybox_extra')"></div>
               </div>
-              <div class="card clickable" @click="tab='busybox'">
+              <div class="card clickable" @click="goToBusybox('busyboxInitd', false)">
                 <div class="n" x-text="initScripts.length"></div><div class="l" x-text="t('dash_busybox_init')"></div>
               </div>
-              <div class="card clickable" @click="tab='busybox'">
+              <div class="card clickable" @click="goToBusybox('busyboxUdev', false)">
                 <div class="n" x-text="udevRules.length"></div><div class="l" x-text="t('dash_busybox_udev')"></div>
               </div>
             </div>
@@ -2484,14 +2484,14 @@
           </template>
           <template x-if="busyboxAudit.has_busybox">
             <div>
-              <h3 style="margin-top:0" x-text="t('busybox_applets_h')"></h3>
+              <h3 style="margin-top:0" x-ref="busyboxApplets" x-text="t('busybox_applets_h')"></h3>
               <p class="meta" x-text="t('busybox_paths_label')+': '+(busyboxAudit.busybox_paths||[]).map(shortPath).join(', ')"></p>
               <div class="cards">
                 <div class="card"><div class="n sev-low" x-text="busyboxAudit.compiled_in.length"></div><div class="l" x-text="t('busybox_compiled_in')"></div></div>
                 <div class="card"><div class="n sev-crit" x-text="busyboxAudit.missing.length"></div><div class="l" x-text="t('busybox_missing')"></div></div>
               </div>
 
-              <details style="margin:14px 0">
+              <details style="margin:14px 0" :open="busyboxCompiledOpen" @toggle="busyboxCompiledOpen = $event.target.open">
                 <summary style="cursor:pointer;color:var(--muted)" x-text="t('busybox_show_compiled')"></summary>
                 <div class="kwrow" style="margin-top:10px">
                   <template x-for="a in busyboxAudit.compiled_in" :key="a">
@@ -2511,7 +2511,7 @@
             </div>
           </template>
 
-          <h3 x-text="t('busybox_extra_h')"></h3>
+          <h3 x-ref="busyboxExtra" x-text="t('busybox_extra_h')"></h3>
           <p class="meta" x-text="t('busybox_extra_hint')"></p>
           <div class="filters">
             <select x-model="busyboxDirFilter">
@@ -2569,7 +2569,7 @@
           </div>
           <p class="meta" x-show="busyboxAudit.truncated_extra" x-text="t('busybox_extra_truncated')"></p>
 
-          <h3 x-text="t('busybox_initd_h')"></h3>
+          <h3 x-ref="busyboxInitd" x-text="t('busybox_initd_h')"></h3>
           <template x-if="!initScripts.length"><div class="empty" x-text="t('busybox_initd_none')"></div></template>
           <template x-for="s in initScripts" :key="s.path">
             <details style="margin-bottom:8px">
@@ -2580,7 +2580,7 @@
           </template>
           <p class="meta" x-show="busyboxAudit.truncated_init" x-text="t('busybox_initd_list_truncated')"></p>
 
-          <h3 x-text="t('busybox_udev_h')"></h3>
+          <h3 x-ref="busyboxUdev" x-text="t('busybox_udev_h')"></h3>
           <template x-if="!udevRules.length"><div class="empty" x-text="t('busybox_udev_none')"></div></template>
           <template x-for="s in udevRules" :key="s.path">
             <details style="margin-bottom:8px">
@@ -2686,7 +2686,7 @@
                    clicking empty canvas background (see onDown's else
                    branch, which calls onHoverChange(null)). -->
               <div class="depgraph-detail" x-show="depGraphSelected">
-                <button class="depgraph-detail-close" @click="depGraphSelected=null; depGraphFocusNeighbors=[]">&times;</button>
+                <button class="depgraph-detail-close" @click="depGraphClearSearch()">&times;</button>
                 <template x-if="depGraphSelected">
                   <div>
                     <div class="depgraph-detail-label" x-text="depGraphSelected.label"></div>
@@ -2773,7 +2773,7 @@
                 </div>
                 <div class="depgraph-hint" x-text="t('depgraph_controls')"></div>
                 <div class="depgraph-detail" x-show="callGraphSelected">
-                  <button class="depgraph-detail-close" @click="callGraphSelected=null; callGraphFocusNeighbors=[]">&times;</button>
+                  <button class="depgraph-detail-close" @click="callGraphClearSearch()">&times;</button>
                   <template x-if="callGraphSelected">
                     <div>
                       <div class="depgraph-detail-label" x-text="callGraphSelected.label"></div>
@@ -4105,7 +4105,7 @@ function app() {
     // binaries/symlinks): fetched on demand and cached per path so toggling
     // the same row open/closed doesn't re-fetch.
     filePreviewPath: "", filePreviewLoading: false, filePreviewCache: {},
-    busyboxDirFilter: "", busyboxQuery: "",
+    busyboxDirFilter: "", busyboxQuery: "", busyboxCompiledOpen: false,
     target: "/bin/ls", uploading: false, sse: null,
     decompile: false, cveSharding: true, ghidraAvailable: true, moriaVersion: "",
     deleteSelected: [],
@@ -4609,8 +4609,16 @@ function app() {
         const canvas = this.$refs.depGraphCanvas;
         if (canvas && this.depGraph.nodes.length) {
           this.depGraphSelected = null;
+          // Clicking a node reuses the same focus() a search match uses
+          // (see depGraphFocusNode) rather than just opening the detail
+          // panel on its own: without it, picking a node out of a dense
+          // graph by eye showed its info but left every other node at full
+          // opacity, so there was no way to tell which of the lines
+          // touching it were actually its edges.
           _depGraphSim = createDepGraphSim(canvas, this.depGraph, (node) => {
-            this.depGraphSelected = node; this.depGraphFocusNeighbors = [];
+            const result = _depGraphSim.focus(node.id);
+            this.depGraphSelected = result ? result.self : node;
+            this.depGraphFocusNeighbors = result ? result.neighbors : [];
           });
           this.depGraphKindCounts = _depGraphSim.counts();
           for (const k of Object.keys(this.depGraphVisible)) {
@@ -4694,8 +4702,13 @@ function app() {
         await this.$nextTick();
         const canvas = this.$refs.callGraphCanvas;
         if (canvas && this.callGraph.nodes.length) {
+          // Same reasoning as openDepGraph's click handler: reuse focus()
+          // so clicking a function highlights its callers/callees instead
+          // of only opening the detail panel with nothing dimmed on canvas.
           _callGraphSim = createCallGraphSim(canvas, this.callGraph, (node) => {
-            this.callGraphSelected = node; this.callGraphFocusNeighbors = [];
+            const result = _callGraphSim.focus(node.id);
+            this.callGraphSelected = result ? result.self : node;
+            this.callGraphFocusNeighbors = result ? result.neighbors : [];
           });
           this.callGraphKindCounts = _callGraphSim.counts();
         }
@@ -5752,6 +5765,21 @@ function app() {
     // Jump to Findings from a dashboard number, pre-filtered so the drill-down
     // actually shows what was clicked (a fresh filter set, not whatever the
     // user had left over from a previous visit to the tab).
+    // The dashboard's BusyBox cards jump to the busybox tab, but that tab
+    // stacks five sections (applets, extra commands, init.d scripts, udev
+    // rules) top to bottom -- landing on the tab's top left the init.d/udev
+    // counts needing a manual scroll past everything else to find their
+    // own section. ref names a $refs anchor on that section's <h3>;
+    // expandCompiled is only true for the "compiled-in" card, whose count
+    // lives inside a <details> that's collapsed by default (see
+    // busyboxCompiledOpen).
+    async goToBusybox(ref, expandCompiled) {
+      this.tab = "busybox";
+      if (expandCompiled) this.busyboxCompiledOpen = true;
+      await this.$nextTick();
+      const el = this.$refs[ref];
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
     goToFindings(opts = {}) {
       this.tab = "findings";
       this.resetFilters();
