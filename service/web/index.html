@@ -3103,6 +3103,11 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
     }
     ctx.globalAlpha = 1;
 
+    // Label candidates are collected while drawing dots, then placed in a
+    // second pass (see below) -- picking where a label goes requires
+    // knowing about every other label that might want the same screen
+    // space, which isn't known yet mid-loop.
+    const labelCandidates = [];
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       if (!n.visible) continue;
@@ -3128,10 +3133,47 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
       const showLabel = n.kind === "root" || n.kind === "dir" || n.degree >= 4 || i === hoverIdx ||
                          (focusedSet && focusedSet.has(i));
       if (showLabel && inFocus && view.scale > 0.25) {
-        ctx.font = "11px ui-sans-serif,system-ui,sans-serif";
-        ctx.fillStyle = "rgba(241,245,249,0.92)";
-        ctx.fillText(n.label, sx + rr + 4, sy + 4);
+        labelCandidates.push({ i, n, sx, sy, rr });
       }
+    }
+
+    // Collision-avoidance pass: a focused node's whole one-hop neighborhood
+    // gets a label (showLabel above), and that neighborhood is exactly the
+    // case where the force layout's real node positions -- never recomputed
+    // just because the view zoomed in on them -- can leave many of them a
+    // few pixels apart, stacking their labels into an unreadable smear.
+    // Priority order matters more than placement cleverness here: the
+    // hovered/focused node and hub nodes (root/dir) should win the default
+    // slot, well-connected leaves come next, and a label that still can't
+    // find a free spot is skipped outright -- a few missing labels read
+    // better than a block of overlapping text.
+    labelCandidates.sort((a, b) => {
+      const rank = c => (c.i === hoverIdx || c.i === focusedIdx) ? 0 : (c.n.kind === "root" || c.n.kind === "dir") ? 1 : 2;
+      const ra = rank(a), rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      return (b.n.degree || 0) - (a.n.degree || 0);
+    });
+    ctx.font = "11px ui-sans-serif,system-ui,sans-serif";
+    ctx.fillStyle = "rgba(241,245,249,0.92)";
+    const placed = [];
+    const LH = 14; // approx. line height in screen px, for vertical offset candidates
+    const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for (const c of labelCandidates) {
+      const w = ctx.measureText(c.n.label).width;
+      const baseX = c.sx + c.rr + 4, baseY = c.sy + 4;
+      // Try the default slot first (right of the dot), then a few vertical
+      // offsets up/down before giving up -- cheap enough to do per label,
+      // and covers the common case of two neighbors sitting almost on top
+      // of each other.
+      const offsets = [[0, 0], [0, -LH], [0, LH], [0, -2 * LH], [0, 2 * LH]];
+      let rect = null;
+      for (const [dx, dy] of offsets) {
+        const candidate = { x: baseX + dx, y: baseY + dy - 11, w: w + 2, h: LH };
+        if (!placed.some(p => overlaps(candidate, p))) { rect = candidate; break; }
+      }
+      if (!rect) continue;
+      placed.push(rect);
+      ctx.fillText(c.n.label, baseX + (rect.x - baseX), baseY + (rect.y + 11 - baseY));
     }
   }
 
@@ -3233,6 +3275,13 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
     // to the full path only when nothing matched by label, so a common
     // basename many directories share doesn't flood the list with results
     // named identically. Capped well under a dropdown's usable length.
+    //
+    // Within the label matches, an exact match ranks first and a
+    // prefix match second, ahead of a mere substring hit, with shorter
+    // labels as the tiebreaker -- without this, searching "qtcar" on a
+    // tree with both a `QtCar` binary and dozens of `libQtCarXxx.so`
+    // libraries buried the one thing actually named "QtCar" past the
+    // dropdown's cap, under every library that merely contains it.
     search(query) {
       const q = query.trim().toLowerCase();
       if (!q) return [];
@@ -3243,6 +3292,16 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
         if (n.label.toLowerCase().includes(q)) byLabel.push(n);
         else if (n.path && n.path.toLowerCase().includes(q)) byPath.push(n);
       }
+      const rank = n => {
+        const label = n.label.toLowerCase();
+        if (label === q) return 0;
+        if (label.startsWith(q)) return 1;
+        return 2;
+      };
+      byLabel.sort((a, b) => {
+        const ra = rank(a), rb = rank(b);
+        return ra !== rb ? ra - rb : a.label.length - b.label.length;
+      });
       return byLabel.concat(byPath).slice(0, 20)
         .map(n => ({ id: n.id, label: n.label, kind: n.kind, path: n.path || "" }));
     },
