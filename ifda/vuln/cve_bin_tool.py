@@ -4,9 +4,14 @@ cve-bin-tool's aggregated NVD/OSV/RedHat/GitLab-Advisory/Curl feeds.
 This is a required dependency (see README.md/ENVIRONMENT.md) providing the
 broad, EMBA-equivalent CVE coverage (350+ component checkers) that the small
 curated `data/vuln_db.json` (cve.py's `correlate_cves`) never aimed to be. It
-is a *tree-level* pass — one subprocess per `analyze()` call, not per binary —
-because cve-bin-tool ships its own checkers and version sniffers and manages
-its own local CVE database; running it per file would be redundant and slow.
+is a *tree-level* pass — cve-bin-tool ships its own checkers and version
+sniffers and manages its own local CVE database, so running it per file
+would be redundant and slow. On a large tree it still runs as more than one
+subprocess, sharded by top-level subdirectory to work around cve-bin-tool's
+own single-threaded scan loop (see _run below) — never per binary. Set
+IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1 to fall back to one subprocess for the
+whole tree (see _sharding_enabled and README.md for when that's the better
+choice).
 
 It supplements rather than replaces `cve.py`'s fast, offline, deterministic
 `correlate_cves()`, which stays in place for the unit test suite (no network
@@ -22,6 +27,7 @@ that prominently rather than silently continuing as if nothing were missing.
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import os
 import shutil
@@ -49,6 +55,31 @@ _SKIP_REMARKS = {"FalsePositive", "NotAffected", "Mitigated"}
 # First run per machine downloads/updates a multi-GB CVE database (NVD + OSV +
 # RedHat + GitLab Advisory + Curl); subsequent runs just query the local cache.
 _DEFAULT_TIMEOUT = 1800
+
+# Cap on parallel cve-bin-tool subprocesses when sharding a scan (see _run).
+# Not just "however many shards we have": each subprocess opens its own
+# handle onto the same multi-GB local CVE database, so letting shard count
+# track a many-core box 1:1 would mean dozens of processes doing that at
+# once for no further speedup once cve-bin-tool's own per-file checker loop
+# (the actual bottleneck, see _run) stops being the limiting factor.
+_MAX_SHARD_WORKERS = 8
+
+
+def _sharding_enabled() -> bool:
+    # IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1 falls back to one cve-bin-tool
+    # subprocess for the whole tree, same as before this module sharded by
+    # top-level subdirectory. On by default because sharding only changes
+    # wall-clock time, never results (see _run's docstring) -- but it isn't
+    # a free win on every firmware tree: one measured on real data is a
+    # tree whose root directory holds large standalone archive files
+    # (vendor-specific "mount this extra squashfs blob at boot" packaging)
+    # that aren't under any top-level subdirectory, so they all land in one
+    # shard together and cve-bin-tool's own archive extraction unpacks and
+    # deep-scans them there -- a cost sharding-by-subdirectory never
+    # accounted for, so that one shard becomes a new bottleneck the split
+    # was supposed to remove. See README.md's "cve-bin-tool parallel
+    # sharding" section for when to flip this off.
+    return os.environ.get("IFDA_DISABLE_CVE_BIN_TOOL_SHARDING") != "1"
 
 
 def cve_bin_tool_available() -> bool:
@@ -103,7 +134,9 @@ def db_stats() -> dict[str, int]:
     return {_SOURCE_LABELS.get(k, k): v for k, v in raw.items()}
 
 
-def _run(target: str, timeout: int) -> list[dict]:
+def _run_one(target: str, timeout: int, exclude: list[str] | None = None) -> list[dict]:
+    """Run exactly one cve-bin-tool subprocess over `target`. See _run for
+    the sharding that calls this more than once per scan_target() call."""
     with tempfile.TemporaryDirectory(prefix="ifda-cvebin-") as tmp:
         out_file = os.path.join(tmp, "report.json")
         # Invoked via `python -c` (importing _nvd_patch for its side effect)
@@ -116,8 +149,15 @@ def _run(target: str, timeout: int) -> list[dict]:
             sys.executable, "-c",
             "import ifda.vuln._nvd_patch; from cve_bin_tool.cli import main; import sys; sys.exit(main())",
             "-f", "json", "--detailed", "-o", out_file,
-            "-u", "daily", "-n", "api2", "--disable-version-check", target,
+            "-u", "daily", "-n", "api2", "--disable-version-check",
         ]
+        if exclude:
+            # Used when this shard is the tree root itself, scanned only for
+            # its own direct files while every subdirectory is covered by a
+            # sibling shard (see _run) — without this it would re-walk and
+            # re-report everything those shards already found.
+            cmd += ["-e", ",".join(exclude)]
+        cmd.append(target)
         # Deliberately no -q: in cve-bin-tool 3.4, -q suppresses the JSON
         # report write itself (not just console logging), silently leaving
         # out_file missing. We capture_output below so this doesn't leak to
@@ -136,6 +176,88 @@ def _run(target: str, timeout: int) -> list[dict]:
                 return json.load(fh)
         except (OSError, ValueError):
             return []
+
+
+def _run(target: str, timeout: int) -> list[dict]:
+    """Scan `target`, sharding across its top-level subdirectories and
+    running one cve-bin-tool subprocess per shard in parallel.
+
+    cve-bin-tool's own scan loop (version_scanner.py's recursive_scan ->
+    scan_file -> run_checkers) is a plain single-threaded `for` over every
+    file in the tree, running all 350+ component checkers against each one
+    in turn — it never touches more than one core no matter how many a
+    machine has. On a tree with thousands of binaries (a real firmware
+    image can easily have 3000+) that loop is the dominant cost of the
+    whole analyze() call, and cve-bin-tool exposes no thread/process option
+    to fix it from the outside.
+
+    Rather than patch cve-bin-tool's internals (fragile across upstream
+    version bumps, and this is a vendored dependency, not our code), this
+    splits the *input* instead: one unmodified cve-bin-tool invocation per
+    top-level subdirectory, run concurrently. Each shard is independent —
+    cve-bin-tool identifies component versions per file, there's no
+    cross-file state a split could corrupt — so this changes wall-clock
+    time, not results, as long as shards never overlap (see the `-e`
+    exclude on the root shard below, which keeps it from re-walking
+    subdirectories already covered by their own shard).
+    """
+    if not os.path.isdir(target) or not _sharding_enabled():
+        return _run_one(target, timeout)
+
+    try:
+        entries = list(os.scandir(target))
+    except OSError:
+        return _run_one(target, timeout)
+    subdirs = [e.name for e in entries if e.is_dir(follow_symlinks=False)]
+    has_files = any(not e.is_dir(follow_symlinks=False) for e in entries)
+
+    if len(subdirs) < 2:
+        # Nothing worth splitting -- a flat directory of files, or just one
+        # subdirectory -- so the single-process path is both simpler and
+        # exactly as fast.
+        return _run_one(target, timeout)
+
+    shards: list[tuple[str, list[str] | None]] = [
+        (os.path.join(target, d), None) for d in subdirs
+    ]
+    if has_files:
+        shards.append((target, subdirs))
+
+    results: list[dict] = []
+    # A component cve-bin-tool can't pin to a specific file (it reports
+    # these with location "NotFound" -- seen in practice for e.g. a
+    # version string it recognizes without a matching binary signature)
+    # gets detected independently by every shard that happens to contain
+    # whatever triggered it, so without this the same (product, version,
+    # cve) would come back once per matching shard instead of once overall
+    # -- exactly the duplicate-finding-id failure mode Finding.fingerprint()
+    # warns about in model.py, since two such entries carry identical
+    # product/version/cve/location and so hash to the same id.
+    seen: set[tuple[str, str, str, str]] = set()
+    max_workers = min(_MAX_SHARD_WORKERS, os.cpu_count() or 1, len(shards))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [
+            pool.submit(_run_one, shard_target, timeout, exclude)
+            for shard_target, exclude in shards
+        ]
+        for fut in concurrent.futures.as_completed(futures):
+            try:
+                shard_entries = fut.result()
+            except Exception:
+                # One shard's subprocess misbehaving shouldn't sink CVEs
+                # found by the others -- same "never raises, degrades to
+                # fewer results" contract _run_one already keeps on its own.
+                continue
+            for e in shard_entries:
+                key = (
+                    e.get("product", ""), e.get("version", ""),
+                    e.get("cve_number", ""), e.get("location", ""),
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                results.append(e)
+    return results
 
 
 def scan_target(target: str, timeout: int = _DEFAULT_TIMEOUT) -> tuple[list[Finding], list[ComponentInfo]]:
