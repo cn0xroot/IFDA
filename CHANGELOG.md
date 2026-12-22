@@ -1,5 +1,7 @@
 # Changelog
 
+> English | [简体中文](CHANGELOG.zh-CN.md)
+
 English, feature-level changelog. Full technical detail (root causes,
 before/after numbers, test counts) lives in [`PROGRESS.md`](PROGRESS.md)'s
 变更记录 (Chinese). Entries for v3.5 and earlier are summarized in
