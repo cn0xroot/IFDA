@@ -65,7 +65,7 @@ _DEFAULT_TIMEOUT = 1800
 _MAX_SHARD_WORKERS = 8
 
 
-def _sharding_enabled() -> bool:
+def _sharding_enabled(disable_override: bool | None = None) -> bool:
     # IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1 falls back to one cve-bin-tool
     # subprocess for the whole tree, same as before this module sharded by
     # top-level subdirectory. On by default because sharding only changes
@@ -79,6 +79,13 @@ def _sharding_enabled() -> bool:
     # accounted for, so that one shard becomes a new bottleneck the split
     # was supposed to remove. See README.md's "cve-bin-tool parallel
     # sharding" section for when to flip this off.
+    #
+    # `disable_override` lets a caller (the web service, per scan request)
+    # take precedence over the process-wide env var without having to
+    # mutate os.environ for one job among others running concurrently;
+    # None (the CLI's default) falls back to the env var as before.
+    if disable_override is not None:
+        return not disable_override
     return os.environ.get("IFDA_DISABLE_CVE_BIN_TOOL_SHARDING") != "1"
 
 
@@ -178,7 +185,8 @@ def _run_one(target: str, timeout: int, exclude: list[str] | None = None) -> lis
             return []
 
 
-def _run(target: str, timeout: int) -> list[dict]:
+def _run(target: str, timeout: int, progress=None,
+         disable_sharding: bool | None = None) -> list[dict]:
     """Scan `target`, sharding across its top-level subdirectories and
     running one cve-bin-tool subprocess per shard in parallel.
 
@@ -200,8 +208,14 @@ def _run(target: str, timeout: int) -> list[dict]:
     time, not results, as long as shards never overlap (see the `-e`
     exclude on the root shard below, which keeps it from re-walking
     subdirectories already covered by their own shard).
+
+    `progress`, if given, is called as `progress(done, total)` once per
+    completed shard so a caller (pipeline.analyze's `emit`) can surface
+    sharded-scan progress instead of the whole call looking like one opaque
+    blocking step. `disable_sharding` overrides the env var for this call
+    only (see `_sharding_enabled`).
     """
-    if not os.path.isdir(target) or not _sharding_enabled():
+    if not os.path.isdir(target) or not _sharding_enabled(disable_sharding):
         return _run_one(target, timeout)
 
     try:
@@ -235,12 +249,20 @@ def _run(target: str, timeout: int) -> list[dict]:
     # product/version/cve/location and so hash to the same id.
     seen: set[tuple[str, str, str, str]] = set()
     max_workers = min(_MAX_SHARD_WORKERS, os.cpu_count() or 1, len(shards))
+    total_shards = len(shards)
+    done_shards = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = [
             pool.submit(_run_one, shard_target, timeout, exclude)
             for shard_target, exclude in shards
         ]
         for fut in concurrent.futures.as_completed(futures):
+            done_shards += 1
+            if progress:
+                try:
+                    progress(done_shards, total_shards)
+                except Exception:
+                    pass
             try:
                 shard_entries = fut.result()
             except Exception:
@@ -260,16 +282,18 @@ def _run(target: str, timeout: int) -> list[dict]:
     return results
 
 
-def scan_target(target: str, timeout: int = _DEFAULT_TIMEOUT) -> tuple[list[Finding], list[ComponentInfo]]:
+def scan_target(target: str, timeout: int = _DEFAULT_TIMEOUT, progress=None,
+                 disable_sharding: bool | None = None) -> tuple[list[Finding], list[ComponentInfo]]:
     """Scan `target` with cve-bin-tool. Returns (findings, components).
 
     Empty on any failure (missing binary, timeout, bad output) — the caller
-    decides whether/how to warn; this never raises.
+    decides whether/how to warn; this never raises. `progress`/`disable_sharding`
+    are passed straight through to `_run` -- see its docstring.
     """
     if not cve_bin_tool_available():
         return [], []
     try:
-        entries = _run(target, timeout)
+        entries = _run(target, timeout, progress=progress, disable_sharding=disable_sharding)
     except Exception:
         return [], []
 

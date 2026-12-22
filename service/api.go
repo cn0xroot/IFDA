@@ -308,6 +308,10 @@ type createReq struct {
 	Kind      string `json:"kind"`
 	Target    string `json:"target"`
 	Decompile bool   `json:"decompile"`
+	// DisableCveSharding opts this one job out of the default sharded
+	// cve-bin-tool scan (see Job.DisableCveSharding). Meaningless for
+	// kind="extract".
+	DisableCveSharding bool `json:"disable_cve_sharding"`
 	// Force skips the dedup cache (Store.cacheLookup) even for a
 	// byte-identical target already scanned before -- the "re-scan" button
 	// in the web UI sets this, since a plain resubmit of the same target
@@ -340,7 +344,7 @@ func (a *API) createJob(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "extract" {
 		job = a.store.CreateExtract(req.Target)
 	} else {
-		job = a.store.Create(req.Target, req.Decompile)
+		job = a.store.Create(req.Target, req.Decompile, req.DisableCveSharding)
 	}
 	a.worker.Submit(job, req.Force)
 	writeJSON(w, http.StatusAccepted, job)

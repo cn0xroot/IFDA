@@ -58,7 +58,7 @@ func TestReadFilePreview(t *testing.T) {
 
 func TestRunAIAnalysisJobNotCompleted(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	job := store.Create("/bin/ls", false) // default status: queued
+	job := store.Create("/bin/ls", false, false) // default status: queued
 
 	req := httptest.NewRequest(http.MethodPost, "/api/jobs/"+job.ID+"/ai-analysis",
 		strings.NewReader(`{"provider_id":"whatever"}`))
@@ -73,7 +73,7 @@ func TestRunAIAnalysisJobNotCompleted(t *testing.T) {
 
 func TestRunAIAnalysisUnknownProvider(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	job := store.Create("/bin/ls", false)
+	job := store.Create("/bin/ls", false, false)
 	store.update(job.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	req := httptest.NewRequest(http.MethodPost, "/api/jobs/"+job.ID+"/ai-analysis",
@@ -89,7 +89,7 @@ func TestRunAIAnalysisUnknownProvider(t *testing.T) {
 
 func TestRunAIAnalysisProviderUnreachable(t *testing.T) {
 	api, store, reportDB := newTestAPI(t)
-	job := store.Create("/bin/ls", false)
+	job := store.Create("/bin/ls", false, false)
 	store.update(job.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	// A closed server: connections to it are refused immediately, giving a
@@ -188,7 +188,7 @@ func ndjsonEvents(t *testing.T, body string) []map[string]any {
 // leave the completed analysis persisted in the DB.
 func TestRunAIAnalysisStreamsAndPersists(t *testing.T) {
 	api, store, reportDB := newTestAPI(t)
-	job := store.Create("/bin/ls", false)
+	job := store.Create("/bin/ls", false, false)
 	store.update(job.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +257,7 @@ func TestRunAIAnalysisStreamsAndPersists(t *testing.T) {
 // refused outright.
 func TestRunAIAnalysisRefusesConcurrentRunOnSameJob(t *testing.T) {
 	api, store, reportDB := newTestAPI(t)
-	job := store.Create("/bin/ls", false)
+	job := store.Create("/bin/ls", false, false)
 	store.update(job.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	// Holds the first request inside the provider call until released, so
@@ -324,7 +324,7 @@ func TestRunAIAnalysisRefusesConcurrentRunOnSameJob(t *testing.T) {
 // failure must still be persisted, not discarded.
 func TestRunAIAnalysisMidStreamErrorPreservesPartialContent(t *testing.T) {
 	api, store, reportDB := newTestAPI(t)
-	job := store.Create("/bin/ls", false)
+	job := store.Create("/bin/ls", false, false)
 	store.update(job.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

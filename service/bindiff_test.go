@@ -22,7 +22,7 @@ func TestGetBinaryDiffMissingFields(t *testing.T) {
 
 func TestGetBinaryDiffJobNotFound(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	jobA := store.Create("/bin/ls", false)
+	jobA := store.Create("/bin/ls", false, false)
 	store.update(jobA.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	body := `{"job_a":"` + jobA.ID + `","job_b":"does-not-exist","path_a":"/bin/ls","path_b":"/bin/ls"}`
@@ -36,9 +36,9 @@ func TestGetBinaryDiffJobNotFound(t *testing.T) {
 
 func TestGetBinaryDiffJobNotCompleted(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	jobA := store.Create("/bin/ls", false)
+	jobA := store.Create("/bin/ls", false, false)
 	store.update(jobA.ID, func(j *Job) { j.Status = StatusCompleted })
-	jobB := store.Create("/bin/ls", false) // left queued
+	jobB := store.Create("/bin/ls", false, false) // left queued
 
 	body := `{"job_a":"` + jobA.ID + `","job_b":"` + jobB.ID + `","path_a":"/bin/ls","path_b":"/bin/ls"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/compare/binary-diff", strings.NewReader(body))
@@ -51,9 +51,9 @@ func TestGetBinaryDiffJobNotCompleted(t *testing.T) {
 
 func TestGetBinaryDiffPathGone(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	jobA := store.Create("/bin/ls", false)
+	jobA := store.Create("/bin/ls", false, false)
 	store.update(jobA.ID, func(j *Job) { j.Status = StatusCompleted })
-	jobB := store.Create("/bin/ls", false)
+	jobB := store.Create("/bin/ls", false, false)
 	store.update(jobB.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	body := `{"job_a":"` + jobA.ID + `","job_b":"` + jobB.ID + `","path_a":"/nonexistent/a","path_b":"/bin/ls"}`
@@ -74,9 +74,9 @@ func TestGetBinaryDiffPathGone(t *testing.T) {
 // subprocess and reports its failure as a clean 500, not a panic/hang.
 func TestGetBinaryDiffAttemptsSubprocess(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	jobA := store.Create("/bin/ls", false)
+	jobA := store.Create("/bin/ls", false, false)
 	store.update(jobA.ID, func(j *Job) { j.Status = StatusCompleted })
-	jobB := store.Create("/bin/ls", false)
+	jobB := store.Create("/bin/ls", false, false)
 	store.update(jobB.ID, func(j *Job) { j.Status = StatusCompleted })
 
 	real := filepath.Join(t.TempDir(), "bin")

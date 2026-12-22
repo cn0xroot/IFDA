@@ -163,7 +163,8 @@ def _retarget_for_path(info: BinaryInfo, findings: list, old_path: str, new_path
 
 
 def analyze(target: str, triage_path: str | None = None, progress=None,
-            decompile: bool = False, max_disasm_mb: int | None = None) -> AnalysisReport:
+            decompile: bool = False, max_disasm_mb: int | None = None,
+            disable_cve_bin_tool_sharding: bool | None = None) -> AnalysisReport:
     """Analyze a binary or extracted tree.
 
     ``progress`` is an optional callable receiving dicts
@@ -175,6 +176,11 @@ def analyze(target: str, triage_path: str | None = None, progress=None,
 
     ``max_disasm_mb`` caps full function-level disassembly by file size (see
     ``DEFAULT_MAX_DISASM_BYTES``); ``None`` keeps the default.
+
+    ``disable_cve_bin_tool_sharding`` overrides ``IFDA_DISABLE_CVE_BIN_TOOL_SHARDING``
+    for this call only, so a web-service request can opt out per scan without
+    touching the process-wide env var other concurrent jobs also read;
+    ``None`` (the CLI default) falls back to that env var.
     """
     max_disasm_bytes = (
         max_disasm_mb * 1024 * 1024 if max_disasm_mb is not None else DEFAULT_MAX_DISASM_BYTES
@@ -254,7 +260,18 @@ def analyze(target: str, triage_path: str | None = None, progress=None,
     cvebin_components: list[ComponentInfo] = []
     if cve_bin_tool_available():
         try:
-            cvebin_findings, cvebin_components = cve_bin_tool_scan(target)
+            # done/total on every emit (even the last) drives the web UI's
+            # own disassemble/decompile-style sub-progress bar for this
+            # stage, which otherwise looks like one opaque blocking step for
+            # however long cve-bin-tool's sharded scan takes.
+            def cve_progress(done: int, shard_total: int) -> None:
+                emit("cve-scan", 77, f"cve-bin-tool shard {done}/{shard_total}",
+                     done=done, total=shard_total)
+
+            cvebin_findings, cvebin_components = cve_bin_tool_scan(
+                target, progress=cve_progress,
+                disable_sharding=disable_cve_bin_tool_sharding,
+            )
             report.findings.extend(cvebin_findings)
         except Exception as e:
             if report.binaries:

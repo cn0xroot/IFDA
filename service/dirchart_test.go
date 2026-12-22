@@ -173,7 +173,7 @@ func TestGetDirChartServesPNG(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	job := store.Create("/fw", false)
+	job := store.Create("/fw", false, false)
 	store.update(job.ID, func(j *Job) {
 		j.Status = StatusCompleted
 		j.chartPath = chartPath
@@ -200,7 +200,7 @@ func TestGetDirChartServesPNG(t *testing.T) {
 
 func TestGetDirChartNotReady(t *testing.T) {
 	api, store, _ := newTestAPI(t)
-	job := store.Create("/fw", false) // default status: queued, no chartPath yet
+	job := store.Create("/fw", false, false) // default status: queued, no chartPath yet
 
 	req := httptest.NewRequest(http.MethodGet, "/api/jobs/"+job.ID+"/dir-chart", nil)
 	req.SetPathValue("id", job.ID)

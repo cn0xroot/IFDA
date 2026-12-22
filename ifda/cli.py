@@ -34,7 +34,8 @@ def _cmd_analyze(args) -> int:
             sys.stderr.flush()
 
     report = analyze(args.target, triage_path=args.triage, progress=progress,
-                     decompile=args.decompile, max_disasm_mb=args.max_disasm_mb)
+                     decompile=args.decompile, max_disasm_mb=args.max_disasm_mb,
+                     disable_cve_bin_tool_sharding=args.disable_cve_bin_tool_sharding)
 
     if args.chart:
         # Runs before write_json below so the renderer actually used ("cuda"
@@ -164,6 +165,12 @@ def main(argv=None) -> int:
                    help="emit @@IFDA@@<json> progress events on stderr")
     a.add_argument("--decompile", action="store_true",
                    help="enrich findings with Ghidra pseudocode (slow; needs Ghidra)")
+    a.add_argument("--disable-cve-bin-tool-sharding", action="store_true", default=None,
+                   help="scan the whole target as one cve-bin-tool subprocess instead of "
+                        "sharding by top-level subdirectory (overrides "
+                        "IFDA_DISABLE_CVE_BIN_TOOL_SHARDING for this run; omitting this flag "
+                        "falls back to that env var, same as before it existed; see README.md's "
+                        "\"cve-bin-tool parallel sharding\" section)")
     a.add_argument("--max-disasm-mb", type=int, default=None,
                    help="skip full disassembly for any file over this size in MiB "
                         "(default: 64; CVE/import/secret-based detection still runs on it)")

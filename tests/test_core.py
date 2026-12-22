@@ -1274,7 +1274,7 @@ def test_cve_bin_tool_scan_parses_entries(monkeypatch):
         {"vendor": "x", "product": "x", "version": "1.0", "location": "/fw/x",
          "cve_number": "CVE-9999-0001", "severity": "LOW", "remarks": "FalsePositive"},
     ]
-    monkeypatch.setattr(cbt, "_run", lambda target, timeout: fixture)
+    monkeypatch.setattr(cbt, "_run", lambda target, timeout, **kw: fixture)
 
     findings, comps = cbt.scan_target("/fw")
 

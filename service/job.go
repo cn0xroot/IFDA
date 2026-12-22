@@ -47,21 +47,27 @@ type Job struct {
 	// ifda/ingest -- produces Regions, not a findings report). Empty/absent
 	// on any job record predating this field means "analyze", the only kind
 	// that existed then.
-	Kind       string     `json:"kind,omitempty"`
-	Target     string     `json:"target"`
-	Decompile  bool       `json:"decompile"` // opt-in Ghidra pseudocode enrichment (FR-RE-2, slow); analyze only
-	Status     Status     `json:"status"`
-	Progress   int        `json:"progress"` // 0..100
-	Stage      string     `json:"stage"`
-	Detail     string     `json:"detail"`
-	Binaries   int        `json:"binaries"`
-	Findings   int        `json:"findings"`
-	HighCrit   int        `json:"high_crit"`
-	Error      string     `json:"error,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	StartedAt  *time.Time `json:"started_at,omitempty"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	CacheHit   bool       `json:"cache_hit"`
+	Kind      string `json:"kind,omitempty"`
+	Target    string `json:"target"`
+	Decompile bool   `json:"decompile"` // opt-in Ghidra pseudocode enrichment (FR-RE-2, slow); analyze only
+	// DisableCveSharding opts a single job out of the Python core's default
+	// cve-bin-tool sharded scan (see ifda/vuln/cve_bin_tool.py), falling
+	// back to one subprocess over the whole target. Analyze only; see
+	// README.md's "cve-bin-tool parallel sharding" section for why a given
+	// firmware tree might want this off.
+	DisableCveSharding bool       `json:"disable_cve_sharding"`
+	Status             Status     `json:"status"`
+	Progress           int        `json:"progress"` // 0..100
+	Stage              string     `json:"stage"`
+	Detail             string     `json:"detail"`
+	Binaries           int        `json:"binaries"`
+	Findings           int        `json:"findings"`
+	HighCrit           int        `json:"high_crit"`
+	Error              string     `json:"error,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+	StartedAt          *time.Time `json:"started_at,omitempty"`
+	FinishedAt         *time.Time `json:"finished_at,omitempty"`
+	CacheHit           bool       `json:"cache_hit"`
 	// AnalyzerVersion is the ifda.__version__ that actually produced this
 	// job's report rows (set on completion, inherited on a cache-hit copy).
 	// Store.dedupKey mixes the *currently running* version into its hash, but
@@ -189,35 +195,37 @@ type Store struct {
 // unexported report paths (proc/cancelFn are process handles, never persisted;
 // a reloaded "running" job has no process behind it anymore, see NewStore).
 type jobRecord struct {
-	ID              string          `json:"id"`
-	Kind            string          `json:"kind,omitempty"`
-	Target          string          `json:"target"`
-	Decompile       bool            `json:"decompile"`
-	Status          Status          `json:"status"`
-	Progress        int             `json:"progress"`
-	Stage           string          `json:"stage"`
-	Detail          string          `json:"detail"`
-	Binaries        int             `json:"binaries"`
-	Findings        int             `json:"findings"`
-	HighCrit        int             `json:"high_crit"`
-	Error           string          `json:"error,omitempty"`
-	CreatedAt       time.Time       `json:"created_at"`
-	StartedAt       *time.Time      `json:"started_at,omitempty"`
-	FinishedAt      *time.Time      `json:"finished_at,omitempty"`
-	CacheHit        bool            `json:"cache_hit"`
-	AnalyzerVersion string          `json:"analyzer_version,omitempty"`
-	ReportPath      string          `json:"report_path,omitempty"`
-	MDPath          string          `json:"md_path,omitempty"`
-	SBOMPath        string          `json:"sbom_path,omitempty"`
-	ChartPath       string          `json:"chart_path,omitempty"`
-	ExtractDir      string          `json:"extract_dir,omitempty"`
-	Regions         []ExtractRegion `json:"regions,omitempty"`
-	Log             []LogEntry      `json:"log,omitempty"`
+	ID                 string          `json:"id"`
+	Kind               string          `json:"kind,omitempty"`
+	Target             string          `json:"target"`
+	Decompile          bool            `json:"decompile"`
+	DisableCveSharding bool            `json:"disable_cve_sharding"`
+	Status             Status          `json:"status"`
+	Progress           int             `json:"progress"`
+	Stage              string          `json:"stage"`
+	Detail             string          `json:"detail"`
+	Binaries           int             `json:"binaries"`
+	Findings           int             `json:"findings"`
+	HighCrit           int             `json:"high_crit"`
+	Error              string          `json:"error,omitempty"`
+	CreatedAt          time.Time       `json:"created_at"`
+	StartedAt          *time.Time      `json:"started_at,omitempty"`
+	FinishedAt         *time.Time      `json:"finished_at,omitempty"`
+	CacheHit           bool            `json:"cache_hit"`
+	AnalyzerVersion    string          `json:"analyzer_version,omitempty"`
+	ReportPath         string          `json:"report_path,omitempty"`
+	MDPath             string          `json:"md_path,omitempty"`
+	SBOMPath           string          `json:"sbom_path,omitempty"`
+	ChartPath          string          `json:"chart_path,omitempty"`
+	ExtractDir         string          `json:"extract_dir,omitempty"`
+	Regions            []ExtractRegion `json:"regions,omitempty"`
+	Log                []LogEntry      `json:"log,omitempty"`
 }
 
 func recordFromJob(j *Job) jobRecord {
 	return jobRecord{
-		ID: j.ID, Kind: j.Kind, Target: j.Target, Decompile: j.Decompile, Status: j.Status, Progress: j.Progress,
+		ID: j.ID, Kind: j.Kind, Target: j.Target, Decompile: j.Decompile,
+		DisableCveSharding: j.DisableCveSharding, Status: j.Status, Progress: j.Progress,
 		Stage: j.Stage, Detail: j.Detail, Binaries: j.Binaries, Findings: j.Findings,
 		HighCrit: j.HighCrit, Error: j.Error, CreatedAt: j.CreatedAt,
 		StartedAt: j.StartedAt, FinishedAt: j.FinishedAt, CacheHit: j.CacheHit,
@@ -229,7 +237,8 @@ func recordFromJob(j *Job) jobRecord {
 
 func (r jobRecord) toJob() *Job {
 	return &Job{
-		ID: r.ID, Kind: r.Kind, Target: r.Target, Decompile: r.Decompile, Status: r.Status, Progress: r.Progress,
+		ID: r.ID, Kind: r.Kind, Target: r.Target, Decompile: r.Decompile,
+		DisableCveSharding: r.DisableCveSharding, Status: r.Status, Progress: r.Progress,
 		Stage: r.Stage, Detail: r.Detail, Binaries: r.Binaries, Findings: r.Findings,
 		HighCrit: r.HighCrit, Error: r.Error, CreatedAt: r.CreatedAt,
 		StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CacheHit: r.CacheHit,
@@ -317,28 +326,30 @@ func (s *Store) persist(j *Job) {
 }
 
 // Create makes a new "analyze" job. Use CreateExtract for an "extract" job.
-func (s *Store) Create(target string, decompile bool) *Job {
-	return s.create("analyze", target, decompile)
+func (s *Store) Create(target string, decompile bool, disableCveSharding bool) *Job {
+	return s.create("analyze", target, decompile, disableCveSharding)
 }
 
 // CreateExtract makes a new "extract" job (identify + unpack a raw firmware
-// image via moria; see ifda/ingest). Never carries -decompile (analyze-only).
+// image via moria; see ifda/ingest). Never carries -decompile/-cve-sharding
+// (analyze-only).
 func (s *Store) CreateExtract(target string) *Job {
-	return s.create("extract", target, false)
+	return s.create("extract", target, false, false)
 }
 
-func (s *Store) create(kind, target string, decompile bool) *Job {
+func (s *Store) create(kind, target string, decompile bool, disableCveSharding bool) *Job {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seq++
 	id := fmt.Sprintf("job-%d-%s", s.seq, randHex(4))
 	j := &Job{
-		ID:        id,
-		Kind:      kind,
-		Target:    target,
-		Decompile: decompile,
-		Status:    StatusQueued,
-		CreatedAt: time.Now().UTC(),
+		ID:                 id,
+		Kind:               kind,
+		Target:             target,
+		Decompile:          decompile,
+		DisableCveSharding: disableCveSharding,
+		Status:             StatusQueued,
+		CreatedAt:          time.Now().UTC(),
 	}
 	s.jobs[id] = j
 	s.order = append(s.order, id)
@@ -644,6 +655,12 @@ func (w *Worker) run(id string) {
 		// past the ctx timeout above on a large target. Degrades to a no-op
 		// with a BinaryInfo.warning if Ghidra isn't installed.
 		args = append(args, "--decompile")
+	}
+	if job.DisableCveSharding {
+		// Opt-out per job (default is sharded): see ifda/vuln/cve_bin_tool.py
+		// and README.md's "cve-bin-tool parallel sharding" section for why a
+		// given firmware tree might want this off.
+		args = append(args, "--disable-cve-bin-tool-sharding")
 	}
 
 	waitErr, lastErr, cancelled := w.runSubprocess(id, args)

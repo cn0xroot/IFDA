@@ -1003,6 +1003,10 @@
           <span x-text="t('decompile_short')"></span>
         </label>
         <span x-show="!ghidraAvailable" class="chip warn" x-text="t('decompile_unavailable')"></span>
+        <label :title="t('cve_sharding_hint')">
+          <input type="checkbox" x-model="cveSharding">
+          <span x-text="t('cve_sharding_short')"></span>
+        </label>
         <span class="spacer"></span>
         <label class="iconbtn" :title="uploading ? t('uploading') : t('upload_file')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -2687,6 +2691,9 @@ const I18N = {
   theme_label:          { en: "Theme",                               zh: "主题" },
   scans_label:          { en: "Scans",                               zh: "扫描" },
   decompile_short:      { en: "Ghidra decompile",                    zh: "Ghidra 反编译" },
+  cve_sharding_short:   { en: "Sharded CVE scan",                    zh: "CVE 分片扫描" },
+  cve_sharding_hint:    { en: "Run cve-bin-tool as several parallel subprocesses, one per top-level subdirectory (faster on large firmware). Turn off if a large standalone archive at the target's root makes one shard the new bottleneck — see README.md's \"cve-bin-tool parallel sharding\" section.",
+                          zh: "把 cve-bin-tool 按顶层子目录拆成多个并行子进程跑(大固件更快)。如果目标根目录下有个大的独立归档文件,把某一个分片拖成新瓶颈,可以关掉——见 README.md 的\"cve-bin-tool 并行分片\"一节。" },
   tab_inventory:        { en: "Inventory",                           zh: "清单" },
   tab_all_strings:      { en: "All strings",                         zh: "全部字符串" },
   dash_findings_over:   { en: "findings across {n} binaries",        zh: "个发现，覆盖 {n} 个二进制" },
@@ -2767,6 +2774,7 @@ const I18N = {
                            zh: "moria 在这个目标里没找到可解包的内容。" },
   stage_disassemble:    { en: "Disassembling",                        zh: "反汇编中" },
   stage_decompile:      { en: "Decompiling (Ghidra)",                 zh: "反编译中(Ghidra)" },
+  "stage_cve-scan":     { en: "cve-bin-tool scan",                    zh: "cve-bin-tool 扫描中" },
   dash_dirchart_h:      { en: "Rootfs composition",                    zh: "根文件系统占用分布" },
   dash_dirchart_renderer: { en: "Chart rendered via",                  zh: "图表渲染方式" },
   dash_dirchart_cuda:   { en: "GPU (CUDA)",                             zh: "GPU(CUDA)" },
@@ -3707,7 +3715,7 @@ function app() {
     filePreviewPath: "", filePreviewLoading: false, filePreviewCache: {},
     busyboxDirFilter: "", busyboxQuery: "",
     target: "/bin/ls", uploading: false, sse: null,
-    decompile: false, ghidraAvailable: true, moriaVersion: "",
+    decompile: false, cveSharding: true, ghidraAvailable: true, moriaVersion: "",
     deleteSelected: [],
     authToken: localStorage.getItem("ifda-token") || "",
     username: localStorage.getItem("ifda-username") || "", showUserMenu: false,
@@ -3876,7 +3884,8 @@ function app() {
       const t = (this.target||"").trim(); if (!t) return;
       const r = await this.apiFetch("/api/jobs", {method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({target:t, decompile: this.ghidraAvailable && this.decompile})});
+        body:JSON.stringify({target:t, decompile: this.ghidraAvailable && this.decompile,
+                              disable_cve_sharding: !this.cveSharding})});
       const j = await r.json();
       if (!r.ok) { alert(j.error||"submit failed"); return; }
       await this.refreshJobs(); this.select(j.id);
@@ -3890,7 +3899,8 @@ function app() {
     async rescan(job) {
       const r = await this.apiFetch("/api/jobs", {method:"POST",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({kind:job.kind||"analyze", target:job.target, decompile:job.decompile, force:true})});
+        body:JSON.stringify({kind:job.kind||"analyze", target:job.target, decompile:job.decompile,
+                              disable_cve_sharding: job.disable_cve_sharding, force:true})});
       const j = await r.json();
       if (!r.ok) { alert(j.error||"rescan failed"); return; }
       await this.refreshJobs(); this.select(j.id);
@@ -3916,7 +3926,8 @@ function app() {
     // beyond picking which kind.
     async submitFromRegion(path, kind) {
       const body = kind === "extract" ? {kind:"extract", target:path}
-                                       : {target:path, decompile:this.ghidraAvailable && this.decompile};
+                                       : {target:path, decompile:this.ghidraAvailable && this.decompile,
+                                          disable_cve_sharding: !this.cveSharding};
       const r = await this.apiFetch("/api/jobs", {method:"POST",
         headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
       const j = await r.json();
@@ -4543,13 +4554,14 @@ function app() {
     },
     get dirBreakdown() { return (this.summary && this.summary.dir_breakdown) || []; },
     // Current-stage sub-progress (distinct from selJob.progress, the overall
-    // 0-100% bar): only "disassemble"/"decompile" carry a done/total pair
-    // (see ifda/pipeline.py's emit(..., done=, total=)) -- every other stage
-    // is a single atomic call with no meaningful sub-count, so this is null
-    // for those and the extra bar simply doesn't render.
+    // 0-100% bar): only "disassemble"/"decompile"/"cve-scan" carry a
+    // done/total pair (see ifda/pipeline.py's emit(..., done=, total=)) --
+    // every other stage is a single atomic call with no meaningful
+    // sub-count, so this is null for those and the extra bar simply
+    // doesn't render.
     get curStageProgress() {
       const j = this.selJob;
-      if (!j || !["disassemble", "decompile"].includes(j.stage)) return null;
+      if (!j || !["disassemble", "decompile", "cve-scan"].includes(j.stage)) return null;
       const log = j.log || [];
       for (let i = log.length - 1; i >= 0; i--) {
         const e = log[i];

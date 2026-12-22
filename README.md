@@ -282,6 +282,14 @@ export IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1
 python3 -m ifda.cli analyze /path/to/extracted_rootfs --json report.json
 ```
 
+The web UI's submit form has the same toggle per job ("Sharded CVE scan"
+checkbox, on by default) so one firmware tree can opt out without flipping
+the env var for every other job the service is running — it's also exposed
+as `--disable-cve-bin-tool-sharding` on the CLI and `disable_cve_sharding`
+in the `POST /api/jobs` body. While a sharded scan runs, the job detail view
+shows a "shard N/M done" sub-progress bar for the cve-scan stage, the same
+way it already does for disassemble/decompile.
+
 **When to leave it on (the common case)**: any firmware tree whose binaries
 are distributed across several top-level subdirectories reasonably evenly —
 `usr`, `lib`, `bin`, `etc`, `opt`, and so on each holding a meaningful share.

@@ -24,7 +24,7 @@ func TestDedupCacheDoesNotServeStaleAnalyzerVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	job := storeV1.Create(target, false)
+	job := storeV1.Create(target, false, false)
 	storeV1.update(job.ID, func(j *Job) {
 		j.Status = StatusCompleted
 		j.AnalyzerVersion = "v1"
@@ -48,7 +48,7 @@ func TestDedupCacheDoesNotServeStaleAnalyzerVersion(t *testing.T) {
 
 	// A job that completes under v2 IS a valid cache-hit source for
 	// subsequent v2 submissions.
-	job2 := storeV2.Create(target, false)
+	job2 := storeV2.Create(target, false, false)
 	storeV2.update(job2.ID, func(j *Job) {
 		j.Status = StatusCompleted
 		j.AnalyzerVersion = "v2"
@@ -63,7 +63,7 @@ func TestDedupCacheDoesNotServeStaleAnalyzerVersion(t *testing.T) {
 	// would never be eligible as a cache-hit source after a restart even
 	// though its rows are, by construction, identical to a real v2 run.
 	prev, _ := storeV2.Get(job2.ID)
-	cacheJob := storeV2.Create(target, false)
+	cacheJob := storeV2.Create(target, false, false)
 	storeV2.update(cacheJob.ID, func(j *Job) {
 		j.Status = StatusCompleted
 		j.CacheHit = true
@@ -91,7 +91,7 @@ func TestSubmitForceBypassesDedupCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev := store.Create(target, false)
+	prev := store.Create(target, false, false)
 	store.update(prev.ID, func(j *Job) {
 		j.Status = StatusCompleted
 		j.AnalyzerVersion = "v1"
@@ -105,7 +105,7 @@ func TestSubmitForceBypassesDedupCache(t *testing.T) {
 	// exec a real python3 subprocess for anything landing on the queue) --
 	// only Submit's cache-bypass decision is under test here.
 	w := &Worker{store: store, queue: make(chan string, 1)}
-	job := store.Create(target, false)
+	job := store.Create(target, false, false)
 	w.Submit(job, true)
 
 	select {
