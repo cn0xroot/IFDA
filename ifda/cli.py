@@ -4,6 +4,7 @@
     ifda chart <slices.json> <out.png>
     ifda extract <image> --out <dir>
     ifda triage <triage.json> <finding_id> <state>
+    ifda bindiff <binary_a> <binary_b> [--json out.json]
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from .vuln import TriageStore
 from .vuln.cve import load_db
 from .vuln.cve_bin_tool import cve_bin_tool_available, list_checkers, db_stats
 from .ingest import identify_and_extract
+from .re.bindiff import diff_binaries
 
 
 def _cmd_analyze(args) -> int:
@@ -132,6 +134,21 @@ def _cmd_vulndb(args) -> int:
     return 0
 
 
+def _cmd_bindiff(args) -> int:
+    """FR-INV follow-up: BinDiff-style structural function matching between
+    two binaries (ifda/re/bindiff.py), for the Go service's compare-scan
+    "deep dive on one binary" step -- shelled out to the same way chart/
+    vulndb are, since this needs the Python-side Ghidra/BinDiff wrapper, not
+    anything Go can do on its own."""
+    result = diff_binaries(args.binary_a, args.binary_b)
+    if args.json:
+        with open(args.json, "w") as fh:
+            json.dump(result, fh)
+    else:
+        print(json.dumps(result))
+    return 0 if result.get("available") else 1
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="ifda", description="Firmware RE + vuln analysis core")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -173,6 +190,12 @@ def main(argv=None) -> int:
 
     v = sub.add_parser("vulndb", help="report CVE-correlation coverage (curated DB + cve-bin-tool)")
     v.set_defaults(func=_cmd_vulndb)
+
+    bd = sub.add_parser("bindiff", help="BinDiff-style structural function match between two binaries")
+    bd.add_argument("binary_a")
+    bd.add_argument("binary_b")
+    bd.add_argument("--json", help="write result JSON to this path (default: stdout)")
+    bd.set_defaults(func=_cmd_bindiff)
 
     args = p.parse_args(argv)
     return args.func(args)

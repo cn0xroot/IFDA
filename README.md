@@ -84,6 +84,7 @@ that drives this core one job at a time via the CLI. The JSON model
 
 **Optional enrichment**
 - [Ghidra](https://ghidra-sre.org/) (headless mode) — decompiled pseudocode enrichment for findings
+- [BinDiff](https://github.com/google/bindiff) + [BinExport](https://github.com/google/binexport) (optional, needs Ghidra above) — structural, name-independent function matching between two binaries (e.g. the same component across two compare-scan jobs), so a renamed or stripped function is still recognized instead of showing up as "removed + added"; see [BinDiff structural function matching](#bindiff-structural-function-matching-optional) below
 
 **Firmware identification & extraction (FR-ING/FR-EXT)**
 - [**moria**](https://github.com/nmatt0/moria) — C++20, MIT. Bundled as a git submodule at
@@ -269,6 +270,75 @@ look like this, the only reliable way to tell is to try both and compare —
 there's no cheap signal available upfront (total tree size and binary count
 don't distinguish "many evenly-spread binaries" from "one huge archive plus
 a few binaries").
+
+### BinDiff structural function matching (optional)
+
+Compare-scan's function-diff (added/removed/modified/unchanged) normally matches
+by function *name*, so a renamed function — or any function in a stripped
+binary, which has no names at all — shows up as one removed + one added
+instead of modified. `ifda bindiff` (CLI) and `POST /api/compare/binary-diff`
+(service) are a separate, on-demand, structural alternative for one binary
+pair at a time: they match by call-graph/flow-graph shape via Ghidra +
+[BinExport](https://github.com/google/binexport) + [BinDiff](https://github.com/google/bindiff),
+not by symbol names, so two stripped binaries with zero name overlap still
+match correctly. This needs the Ghidra install above, plus two more pieces:
+
+```bash
+# 1. BinDiff itself (the diff engine CLI) — Linux:
+wget https://github.com/google/bindiff/releases/latest/download/bindiff_8_amd64.deb
+sudo apt-get install -y ./bindiff_8_amd64.deb
+
+# 2. BinExport (the Ghidra extension that feeds BinDiff) — download the zip
+#    matching your OS from https://github.com/google/binexport/releases/latest
+#    and unzip it into Ghidra's Extensions directory:
+unzip BinExport-Linux.zip -d "$GHIDRA_HOME/Ghidra/Extensions/"
+```
+
+On macOS, grab `BinDiff8.dmg` from the same
+[BinDiff releases page](https://github.com/google/bindiff/releases/latest) and
+install it as usual, and `BinExport-macOS.zip` from the
+[BinExport releases page](https://github.com/google/binexport/releases/latest)
+into `"$GHIDRA_HOME/Ghidra/Extensions/"`. The `.dmg` isn't notarized the way a
+Homebrew cask is, so Gatekeeper may need the same treatment as a manually
+downloaded Ghidra.app (right-click → Open, or `xattr -dr com.apple.quarantine`
+on the installed app) — and since BinDiff doesn't publish which Mac
+architectures each release covers, confirm it actually launches on Apple
+Silicon before relying on it (Rosetta 2 covers an Intel-only build either way).
+
+Two things worth knowing before you rely on this:
+
+- **Version check is a plain string compare.** BinExport's release is tagged
+  for a specific Ghidra version (e.g. `v12-20240417-ghidra_11.0.3`); if your
+  Ghidra is a different point release, Ghidra will refuse to load the
+  extension until you edit the version number in its unzipped
+  `extension.properties` to match your actual Ghidra version — there's no
+  compatibility issue being papered over, Ghidra just doesn't know the two
+  are close enough unless told.
+- **A bundled-library version clash can break export.** If Ghidra's own
+  `Framework-AsyncComm` module ships a different `protobuf-java` version than
+  the one BinExport's extension bundles, loading BinExport inside Ghidra's
+  headless process throws `IllegalAccessError: ... LazyStringArrayList.emptyList()`
+  before anything exports. `ifda/re/bindiff.py`'s `_run_export` works around
+  this itself on every call (locates the conflicting jar, moves it aside for
+  the duration of the export, puts it back after) rather than requiring a
+  permanent change to the shared Ghidra install — if you'd rather fix it once
+  and for all, the permanent version is deleting (or renaming) that older
+  `protobuf-java-*.jar` under `Framework-AsyncComm/lib/` yourself.
+
+Both tools degrade gracefully like every other optional piece here:
+`bindiff_available()` is the gate, and a missing/broken install just means
+`ifda bindiff`/`/api/compare/binary-diff` report unavailable rather than
+crashing anything else.
+
+```bash
+# CLI: structural diff of one binary pair, JSON to stdout (or --json out.json)
+python3 -m ifda.cli bindiff /path/to/a.elf /path/to/b.elf
+
+# Service: same thing for two already-scanned jobs, by their extracted path
+curl -X POST http://localhost:8080/api/compare/binary-diff \
+  -H "Authorization: Bearer $SESSION" -H "Content-Type: application/json" \
+  -d '{"job_a":"job-3-...", "job_b":"job-5-...", "path_a":"/extracted/a/usr/bin/foo", "path_b":"/extracted/b/usr/bin/foo"}'
+```
 
 ## Usage
 
