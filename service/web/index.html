@@ -650,6 +650,7 @@
   .modalCard { position:relative; z-index:1; background:var(--panel); border:1px solid var(--line);
                border-radius:14px; padding:26px 28px; width:560px; max-width:92vw; max-height:85vh;
                overflow-y:auto; text-align:left; display:flex; flex-direction:column; gap:6px; }
+  .modalCard.wide { width:860px; }
   .modalCard h2 { margin:0; font-size:18px; }
   .modalCard .tag { margin:0 0 10px; font-size:12px; color:var(--muted); }
   .aiProviderRow { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); }
@@ -894,7 +895,7 @@
 </div>
 <!-- BINDIFF -->
 <div class="loginOverlay" x-show="binDiffModal" style="display:none" @click.self="closeBinDiff()">
-  <div class="modalCard">
+  <div class="modalCard wide">
     <button type="button" class="modalClose" @click="closeBinDiff()" title="Close">×</button>
     <h2 x-text="t('bindiff_title')"></h2>
     <p class="tag" :title="binDiffPath" x-text="shortPath(binDiffPath)"></p>
