@@ -2137,15 +2137,19 @@
 
         <!-- COMPONENTS -->
         <div x-show="tab==='components'">
-          <template x-if="!components.length"><div class="empty" x-text="t('no_components')"></div></template>
-          <div class="table-wrap" x-show="components.length">
+          <label class="sub" style="display:inline-flex;align-items:center;gap:4px;margin-bottom:8px" x-show="components.length">
+            <input type="checkbox" x-model="componentsOnlyCve">
+            <span x-text="t('components_only_cve')"></span>
+          </label>
+          <template x-if="!componentsFiltered.length"><div class="empty" x-text="t(components.length ? 'no_components_cve' : 'no_components')"></div></template>
+          <div class="table-wrap" x-show="componentsFiltered.length">
             <table class="bins">
               <thead><tr>
                 <th x-text="t('th_component')"></th><th x-text="t('th_version')"></th>
                 <th x-text="t('th_binaries_col')"></th><th x-text="t('th_cves')"></th>
               </tr></thead>
               <tbody>
-                <template x-for="c in components" :key="c.name+'@'+c.version">
+                <template x-for="c in componentsFiltered" :key="c.name+'@'+c.version">
                   <tr>
                     <td x-text="c.name"></td>
                     <td x-text="c.version"></td>
@@ -2994,6 +2998,9 @@ const I18N = {
   th_binaries_col:      { en: "Binaries",                             zh: "二进制数" },
   no_components:        { en: "No known software components detected (the offline DB only recognizes a handful of banner strings — busybox/openssl/dropbear/uclibc/lighttpd).",
                            zh: "未检测到已知软件组件(离线数据库目前只识别少数几种 banner 字符串:busybox/openssl/dropbear/uclibc/lighttpd)。" },
+  components_only_cve:  { en: "Only components with a CVE",            zh: "只看有 CVE 的组件" },
+  no_components_cve:    { en: "None of the detected components carry a known CVE.",
+                           zh: "检测到的组件中没有一个带已知 CVE。" },
   tab_files:            { en: "Files",                                 zh: "文件" },
   files_hint:           { en: "Every file under the scanned target, not just ELF binaries and recognized scripts — this is the full listing. Click a config file or script's path to preview its content.",
                            zh: "扫描目标下的所有文件,不只是 ELF 二进制和识别出的脚本——这是完整清单。点击配置文件或脚本的路径可预览其内容。" },
@@ -3690,6 +3697,7 @@ function app() {
     // Components (SBOM entries) stay as a single ?all=1 load -- orders of
     // magnitude fewer than binaries/scripts in practice (tens, not hundreds).
     componentsPage: { items: [], total: 0 },
+    componentsOnlyCve: false,
     // Files can genuinely run into the thousands -- real pagination too.
     filesPage: { items: [], total: 0, offset: 0, limit: 200 },
     filesKindFilter: "",
@@ -4524,6 +4532,16 @@ function app() {
     get binaries() { return this.binariesPage.items || []; },
     get scripts() { return this.scriptsPage.items || []; },
     get components() { return this.componentsPage.items || []; },
+    // Client-side only (componentsPage is already loaded in full via ?all=1,
+    // see loadComponents) -- toggled by the "only components with a CVE"
+    // checkbox, and forced on by goToCves() so the dashboard's CVE count
+    // lands on the components that actually carry one instead of a page the
+    // user then has to search through by hand.
+    get componentsFiltered() {
+      return this.componentsOnlyCve
+        ? this.components.filter(c => c.cve_ids && c.cve_ids.length)
+        : this.components;
+    },
     get files() { return this.filesPage.items || []; },
     // Dashboard "config files" count: filesStringsAll is the one place every
     // file (not just the current Files-tab page) is already loaded client
@@ -5290,11 +5308,15 @@ function app() {
       this.f.q = opts.q || "";
       this.loadFindings();
     },
-    // CVE findings aren't matched by vuln_class alone in a useful way for a
-    // per-binary drill-down, so this stays a thin wrapper: known_cve class,
-    // optionally narrowed to one binary via the text search over evidence.
-    goToCves(binaryPath) {
-      this.goToFindings({ vclass: "known_cve", q: binaryPath || "" });
+    // The dashboard's CVE count is a component/CVE question ("which
+    // libraries pulled in a known CVE"), not a per-finding one, so this
+    // goes to the Components tab (SBOM-style: component/version/CVEs)
+    // rather than the Findings tab's flat known_cve-class list -- and
+    // pre-filters to just the components that actually carry a CVE so the
+    // click lands on an answer instead of a page to search through.
+    goToCves() {
+      this.tab = "components";
+      this.componentsOnlyCve = true;
     },
     shortPath(p) { const parts=p.split("/"); return parts.length>3 ? ".../"+parts.slice(-2).join("/") : p; },
     // Every count in the interface goes through this so thousands separators
