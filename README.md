@@ -232,6 +232,28 @@ still runs but CVE correlation falls back to the small curated
 `data/vuln_db.json` and the report carries a visible warning about the missing
 dependency (NFR-USE-1 — one missing piece degrades, it doesn't crash the job).
 
+#### Updating the CVE database
+
+The first scan's auto-download above is a cold NVD sync via cve-bin-tool's
+own API, which can take hours. For anything faster or recurring, use the two
+helper scripts in `scripts/`:
+
+```bash
+# One-time full backfill, in minutes instead of hours: pulls a prebuilt NVD
+# snapshot from a GitHub mirror (fkie-cad/nvd-json-data-feeds) instead of
+# NVD's own (slow, inconsistently-throttled) live API.
+python3 scripts/bootstrap_nvd_cache.py
+
+# Ongoing incremental refresh (NVD/OSV/RedHat/GitLab Advisory/Curl) — safe to
+# run as often as you like, and to put on a cron schedule:
+python3 scripts/sync_vuln_db.py                 # sync now
+python3 scripts/sync_vuln_db.py --mode daily    # skip if already synced <24h ago
+```
+
+If `cve-bin-tool` isn't importable under the Python these scripts run with
+(e.g. it's only installed in a venv), point `IFDA_CVE_BIN_TOOL_PYTHON` at an
+interpreter that has it and the scripts will re-exec themselves under it.
+
 ### cve-bin-tool parallel sharding
 
 `cve-bin-tool`'s own scan loop is single-threaded — it runs its 350+ component

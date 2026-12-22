@@ -211,6 +211,27 @@ macOS 特有的注意事项：
 `data/vuln_db.json`，报告里会带上一条关于该依赖缺失的明显警告（NFR-USE-1——
 某个组件缺失时功能降级，而不是让整个任务崩溃）。
 
+#### 更新 CVE 数据库
+
+上面说的首次扫描自动下载，走的是 cve-bin-tool 自己对 NVD 的一次冷启动同步，可能要几个
+小时。想更快或者要定期更新，用 `scripts/` 下的两个辅助脚本：
+
+```bash
+# 一次性全量回填，几分钟级而不是几小时级：从 GitHub 镜像
+# (fkie-cad/nvd-json-data-feeds) 拉一份预先打好的 NVD 快照，
+# 而不是走 NVD 自己那个慢且限速不稳定的在线 API。
+python3 scripts/bootstrap_nvd_cache.py
+
+# 日常增量刷新（NVD/OSV/RedHat/GitLab Advisory/Curl）——可以随时重复跑，
+# 也适合扔进 cron 定时任务：
+python3 scripts/sync_vuln_db.py                 # 立即同步一次
+python3 scripts/sync_vuln_db.py --mode daily    # 24 小时内已同步过就跳过
+```
+
+如果这两个脚本运行所在的 Python 解释器 import 不到 `cve_bin_tool`（比如它只装在某个
+venv 里），把 `IFDA_CVE_BIN_TOOL_PYTHON` 指向一个能 import 到它的解释器，脚本会自动
+重新执行到那个解释器下。
+
 ## 用法
 
 运行 ifda 有两种方式：**CLI**（单次运行，便于脚本化）和**服务**（队列 + REST API +
