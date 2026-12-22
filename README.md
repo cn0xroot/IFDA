@@ -28,6 +28,16 @@ The Chinese UI is shown in
 [`dashboard-zh.png`](docs/screenshots/dashboard-zh.png) and
 [`login-zh.png`](docs/screenshots/login-zh.png).
 
+| Dependency graph | Dependency graph (large firmware) |
+|---|---|
+| [![Force-directed dependency graph of binaries, shared libraries and config files](docs/screenshots/depgraph-overview-en.png)](docs/screenshots/depgraph-overview-en.png) | [![Dependency graph capped at 1,500 best-connected nodes on a large firmware image](docs/screenshots/depgraph-large-en.png)](docs/screenshots/depgraph-large-en.png) |
+| Binaries, shared libraries and config files as a force-directed graph, centered on the firmware root. | Large firmware caps the graph at the best-connected nodes so the layout stays responsive. |
+
+| Graph search + focus | Graph detail panel |
+|---|---|
+| [![Searching for a binary and focusing its one-hop neighborhood](docs/screenshots/depgraph-focus-en.png)](docs/screenshots/depgraph-focus-en.png) | [![Detail panel listing a node's dependencies, dependents and config references](docs/screenshots/depgraph-detail-en.png)](docs/screenshots/depgraph-detail-en.png) |
+| Searching focuses a node and everything one edge away; the rest of the graph dims out of the way. | The detail panel lists every one-hop neighbor grouped as depends on / depended on by / reads / read by / contains / located in, each with its real path. |
+
 ## Iteration 1 scope
 
 Per the agreed plan, the first iteration delivers **binary reverse engineering

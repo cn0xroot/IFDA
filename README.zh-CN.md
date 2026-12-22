@@ -25,6 +25,16 @@ Web UI 随 Go 服务层（`service/`）一起提供，全程中英双语——�
 [`dashboard-en.png`](docs/screenshots/dashboard-en.png) 与
 [`login-en.png`](docs/screenshots/login-en.png)。
 
+| 依赖关系图 | 依赖关系图（大型固件） |
+|---|---|
+| [![二进制、共享库与配置文件的力导向依赖关系图](docs/screenshots/depgraph-overview-en.png)](docs/screenshots/depgraph-overview-en.png) | [![大型固件镜像下,图被截断到连接度最高的 1500 个节点](docs/screenshots/depgraph-large-en.png)](docs/screenshots/depgraph-large-en.png) |
+| 以固件根目录为中心,把二进制、共享库和配置文件画成一张力导向关系图。 | 大型固件会把图截断到连接度最好的那些节点,保证布局依旧流畅。 |
+
+| 图搜索与聚焦 | 图详情面板 |
+|---|---|
+| [![搜索一个二进制并聚焦它的一跳邻域](docs/screenshots/depgraph-focus-en.png)](docs/screenshots/depgraph-focus-en.png) | [![详情面板列出一个节点的依赖、被依赖关系与配置引用](docs/screenshots/depgraph-detail-en.png)](docs/screenshots/depgraph-detail-en.png) |
+| 搜索会聚焦一个节点以及一跳之内的所有邻居;图的其余部分淡出。 | 详情面板按依赖 / 被依赖 / 读取 / 被读取 / 包含 / 位于分组列出每个一跳邻居,并带真实路径。 |
+
 ## 第一迭代范围
 
 按照既定计划，第一迭代交付**二进制逆向工程（FR-RE）**和**漏洞发现（FR-VUL）**。默认摄取与解包
