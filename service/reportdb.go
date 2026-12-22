@@ -45,6 +45,7 @@ type rawReport struct {
 	RsaCertCount     int               `json:"rsa_cert_count"`
 	DirBreakdown     json.RawMessage   `json:"dir_breakdown"`
 	DirChartRenderer string            `json:"dir_chart_renderer"`
+	DepGraph         json.RawMessage   `json:"dep_graph"`
 	Binaries         []json.RawMessage `json:"binaries"`
 	Scripts          []json.RawMessage `json:"scripts"`
 	Components       []json.RawMessage `json:"components"`
@@ -99,7 +100,8 @@ func (r *ReportDB) migrate() error {
 			busybox_audit TEXT,
 			cert_count INTEGER, rsa_cert_count INTEGER,
 			services TEXT,
-			dir_breakdown TEXT, dir_chart_renderer TEXT
+			dir_breakdown TEXT, dir_chart_renderer TEXT,
+			dep_graph TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS findings (
 			job_id TEXT, id TEXT, title TEXT, vuln_class TEXT, severity TEXT,
@@ -183,6 +185,10 @@ func (r *ReportDB) migrate() error {
 		// "cpu") actually produced the chart PNG -- see ifda/report/piechart.py.
 		`ALTER TABLE report_meta ADD COLUMN dir_breakdown TEXT`,
 		`ALTER TABLE report_meta ADD COLUMN dir_chart_renderer TEXT`,
+		// Dependency relationship graph (FR-INV, "关联图"): binaries/shared
+		// libraries/config files as nodes, root-centered, with containment
+		// plus "needs"/"reads" edges -- see ifda/report/depgraph.py.
+		`ALTER TABLE report_meta ADD COLUMN dep_graph TEXT`,
 		// kind distinguishes the wire protocol to speak to a provider ("openai"
 		// -- Bearer auth, /chat/completions -- vs "anthropic" -- x-api-key
 		// auth, /messages, a separate top-level "system" field). Any row
@@ -264,12 +270,13 @@ func (r *ReportDB) Ingest(jobID string, reportJSON []byte, triageOverlay map[str
 	}
 
 	_, err = tx.Exec(`INSERT INTO report_meta
-		(job_id, target, tool_version, generated_at, kernel_version, arch_summary, endian_summary, file_count, firmware_size, busybox_audit, cert_count, rsa_cert_count, services, dir_breakdown, dir_chart_renderer)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(job_id, target, tool_version, generated_at, kernel_version, arch_summary, endian_summary, file_count, firmware_size, busybox_audit, cert_count, rsa_cert_count, services, dir_breakdown, dir_chart_renderer, dep_graph)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		jobID, rep.Target, rep.ToolVersion, rep.GeneratedAt,
 		rep.KernelVersion, rep.ArchSummary, rep.EndianSummary, rep.FileCount, rep.FirmwareSize,
 		string(orEmptyObject(rep.BusyboxAudit)), rep.CertCount, rep.RsaCertCount,
-		string(orEmptyArray(rep.Services)), string(orEmptyArray(rep.DirBreakdown)), rep.DirChartRenderer)
+		string(orEmptyArray(rep.Services)), string(orEmptyArray(rep.DirBreakdown)), rep.DirChartRenderer,
+		string(orEmptyObject(rep.DepGraph)))
 	if err != nil {
 		return
 	}
@@ -434,7 +441,7 @@ func (r *ReportDB) CopyJob(fromID, toID string) error {
 		return err
 	}
 	stmts := []struct{ table, cols string }{
-		{"report_meta", "target, tool_version, generated_at, kernel_version, arch_summary, endian_summary, file_count, firmware_size, busybox_audit, cert_count, rsa_cert_count, services, dir_breakdown, dir_chart_renderer"},
+		{"report_meta", "target, tool_version, generated_at, kernel_version, arch_summary, endian_summary, file_count, firmware_size, busybox_audit, cert_count, rsa_cert_count, services, dir_breakdown, dir_chart_renderer, dep_graph"},
 		{"findings", "id, title, vuln_class, severity, confidence, component, rule, description, remediation, cve_ids, evidence, triage, pseudocode"},
 		{"binaries", "path, data"},
 		{"scripts", "path, data"},
@@ -1105,6 +1112,23 @@ func (r *ReportDB) GetServices(jobID string) (json.RawMessage, error) {
 	return json.RawMessage(data.String), nil
 }
 
+// GetDepGraph returns the dependency relationship graph (FR-INV, "关联图")
+// for one job -- {"nodes": [...], "edges": [...], "truncated": bool} -- see
+// ifda/report/depgraph.py for how it's built. Whole, like busybox_audit/
+// services: capped at depgraph.MAX_NODES on the Python side specifically so
+// it never needs its own pagination here.
+func (r *ReportDB) GetDepGraph(jobID string) (json.RawMessage, error) {
+	var data sql.NullString
+	err := r.db.QueryRow(`SELECT dep_graph FROM report_meta WHERE job_id = ?`, jobID).Scan(&data)
+	if err == sql.ErrNoRows || !data.Valid || data.String == "" {
+		return json.RawMessage(`{"nodes":[],"edges":[],"truncated":false}`), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(data.String), nil
+}
+
 // ExportFull reconstructs the full AnalysisReport JSON shape (all rows, no
 // pagination) for the download/export path (?format=json&download=1, plus
 // the md/sbom renders which need the whole thing) — used rarely, unlike the
@@ -1119,14 +1143,16 @@ func (r *ReportDB) ExportFull(jobID string) ([]byte, error) {
 		CertCount, RsaCertCount                   sql.NullInt64
 		Services                                  sql.NullString
 		DirBreakdown, DirChartRenderer            sql.NullString
+		DepGraph                                  sql.NullString
 	}
 	err := r.db.QueryRow(`SELECT target, tool_version, generated_at, kernel_version, arch_summary,
 		endian_summary, file_count, firmware_size, busybox_audit, cert_count, rsa_cert_count, services,
-		dir_breakdown, dir_chart_renderer
+		dir_breakdown, dir_chart_renderer, dep_graph
 		FROM report_meta WHERE job_id = ?`, jobID).Scan(
 		&meta.Target, &meta.ToolVersion, &meta.GeneratedAt, &meta.KernelVersion, &meta.ArchSummary,
 		&meta.EndianSummary, &meta.FileCount, &meta.FirmwareSize, &meta.BusyboxAudit,
-		&meta.CertCount, &meta.RsaCertCount, &meta.Services, &meta.DirBreakdown, &meta.DirChartRenderer)
+		&meta.CertCount, &meta.RsaCertCount, &meta.Services, &meta.DirBreakdown, &meta.DirChartRenderer,
+		&meta.DepGraph)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("no report for job %s", jobID)
 	}
@@ -1196,6 +1222,9 @@ func (r *ReportDB) ExportFull(jobID string) ([]byte, error) {
 	}
 	if meta.DirChartRenderer.Valid {
 		doc["dir_chart_renderer"] = meta.DirChartRenderer.String
+	}
+	if meta.DepGraph.Valid && meta.DepGraph.String != "" {
+		doc["dep_graph"] = json.RawMessage(meta.DepGraph.String)
 	}
 	if meta.RsaCertCount.Valid {
 		doc["rsa_cert_count"] = meta.RsaCertCount.Int64

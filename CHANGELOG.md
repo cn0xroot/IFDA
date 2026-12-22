@@ -5,6 +5,51 @@ before/after numbers, test counts) lives in [`PROGRESS.md`](PROGRESS.md)'s
 变更记录 (Chinese). Entries for v3.5 and earlier are summarized in
 [`README.md`](README.md#changelog); this file continues from v3.6 onward.
 
+## v4.7 — 2026-12-21
+
+**New: a dependency relationship graph for every scan.** A force-directed graph of
+binaries, shared libraries and config files, centered on the firmware root. Edges are
+containment (which directory a file lives under) plus two real cross-cutting
+relationships: which shared library a binary links against (DT_NEEDED, resolved by name
+against the same extracted tree) and which config file a binary's strings reference. A
+new `GET /api/jobs/{id}/dep-graph` endpoint and `ifda/report/depgraph.py` build the graph
+once at analysis time; it's stored alongside the rest of the report (`report_meta.dep_graph`)
+rather than recomputed per request. Large firmware is capped at the best-connected nodes
+(isolated leaves drop out) so the layout stays responsive. Verified against real firmware
+images of very different sizes, up to one large enough to trigger the node cap
+(1,500 nodes, 12,878 edges).
+
+**Search finds one file in a graph of thousands.** A search box filters nodes by name or
+path as you type; picking a result focuses that node and everything one edge away (its
+dependencies, what depends on it, directory/config context) — the rest of the graph dims
+out of the way and the view zooms to frame just that neighborhood. Two rough edges found
+while testing against a large real image — a binary whose own name is also a prefix
+shared by dozens of its libraries — are fixed:
+
+- *Ranking.* Matches used to list in whatever order they occurred in the graph, so an
+  exact filename could get buried under every library that merely contains it as a
+  substring — the binary itself landed past the dropdown's 20-result cap, behind dozens
+  of libraries that just happened to share its name as a prefix. Ranking is now exact
+  match > prefix match > substring match, shorter label as the tiebreaker.
+- *Overlapping labels.* Focusing a well-connected node (one real case had 71 one-hop
+  neighbors) labeled every neighbor at the force layout's unchanged positions, which can
+  leave several of them only a few pixels apart — their labels stacked into an unreadable
+  smear. Labels are now placed in a second pass: sorted by importance (the focused node,
+  then hubs, then by connection count), each tried at a few vertical offsets, and skipped
+  outright if no free spot is found, rather than drawn on top of each other.
+
+**A focused node's full neighbor list, as text, with real paths.** A hub node's
+neighborhood is easily larger than what fits as on-canvas labels even after the fix
+above. A detail panel next to the graph now lists every one-hop neighbor grouped the way
+a person actually reasons about dependencies — depends on / depended on by / reads
+(config) / read by / contains / located in — each with its real path inside the firmware
+(long paths truncate from the left, keeping the distinguishing tail visible, e.g.
+`…/usr/lib/libexample.so.1.2.3`). Search results get the same path line. Clicking any
+listed neighbor re-focuses onto it, so the panel doubles as a way to walk the dependency
+chain without going back to the search box.
+
+Go + embedded frontend both changed, so the service binary must be rebuilt.
+
 ## v4.4 — 2026-09-21
 
 Compare scans now works on large reports. It always returned an all-zero diff (0 new,

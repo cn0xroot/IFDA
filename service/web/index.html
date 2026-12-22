@@ -500,6 +500,60 @@
   .vulndb-checkers input { margin-bottom:8px; }
   .checker-chips { display:flex; flex-wrap:wrap; gap:2px; max-height:220px; overflow-y:auto; }
 
+  /* Dependency relationship graph (FR-INV "关联图"): a single relatively
+     positioned box holding the canvas plus two overlays (legend top-left,
+     the "scroll to zoom" hint bottom-right) -- same "canvas + absolutely
+     positioned corner overlays" shape as macknows' Graph screen. */
+  .depgraph-wrap { position:relative; height:min(72vh,780px); min-height:420px;
+                   border:1px solid var(--line); border-radius:var(--r3); overflow:hidden;
+                   background:var(--surface); }
+  .depgraph-canvas { width:100%; height:100%; display:block; cursor:grab; }
+  .depgraph-canvas:active { cursor:grabbing; }
+  .depgraph-legend { position:absolute; top:10px; left:10px; background:color-mix(in srgb, var(--panel) 88%, transparent);
+                     border:1px solid var(--line); border-radius:var(--r2); padding:8px 10px;
+                     font-size:12px; max-width:220px; backdrop-filter:blur(2px); }
+  .depgraph-legend-row { display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer; }
+  .depgraph-legend-row input { margin:0; }
+  .depgraph-legend-row .cnt { margin-left:auto; padding-left:8px; }
+  .depgraph-dot { width:10px; height:10px; border-radius:50%; flex:none; }
+  .depgraph-search { position:relative; display:flex; align-items:center; margin-bottom:4px; }
+  .depgraph-search input { width:100%; font-size:12px; padding:4px 22px 4px 6px; }
+  .depgraph-search-clear { position:absolute; right:3px; background:none; color:var(--muted);
+                           font-size:14px; line-height:1; padding:2px 4px; }
+  .depgraph-search-clear:hover { color:var(--fg); background:none; }
+  .depgraph-search-results { max-height:160px; overflow-y:auto; margin-bottom:4px; }
+  .depgraph-search-result { display:flex; align-items:flex-start; gap:6px; padding:3px 2px; cursor:pointer;
+                            border-radius:var(--r1); }
+  .depgraph-search-result:hover { background:var(--panel2); }
+  .depgraph-search-result .depgraph-dot { margin-top:3px; }
+  .depgraph-search-result-text { min-width:0; flex:1; }
+  .depgraph-search-result-label { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .depgraph-search-result-path { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+                                 color:var(--dim); font-size:10px; font-family:var(--mono,monospace);
+                                 /* Truncate from the left (ellipsis at the start, not the end): the
+                                    tail of the path -- the actual subdirectory a file lives in -- is
+                                    what distinguishes it, while the long common root every node in a
+                                    firmware image shares is not worth the space. */
+                                 direction:rtl; text-align:left; unicode-bidi:plain-text; }
+  .depgraph-search-empty { color:var(--dim); font-size:11px; margin-bottom:4px; }
+  .depgraph-legend-divider { border-top:1px solid var(--line); margin:6px 0; }
+  .depgraph-hint { position:absolute; bottom:8px; right:12px; font-size:11px; color:var(--dim);
+                   pointer-events:none; }
+  .depgraph-detail { position:absolute; top:10px; right:12px; max-width:320px; max-height:calc(100% - 20px);
+                     overflow-y:auto;
+                     background:color-mix(in srgb, var(--panel) 92%, transparent);
+                     border:1px solid var(--line); border-radius:var(--r2); padding:10px 12px; font-size:12px; }
+  .depgraph-detail-close { position:absolute; top:4px; right:8px; background:none; color:var(--muted);
+                           font-size:14px; line-height:1; padding:2px 4px; }
+  .depgraph-detail-close:hover { color:var(--fg); background:none; }
+  .depgraph-detail-label { font-weight:700; padding-right:18px; word-break:break-all; }
+  .depgraph-detail-kind { color:var(--muted); margin-top:2px; }
+  .depgraph-detail-path { color:var(--dim); margin-top:6px; word-break:break-all; font-family:var(--mono,monospace); font-size:11px; }
+  .depgraph-detail-groups { margin-top:8px; border-top:1px solid var(--line); padding-top:6px; }
+  .depgraph-detail-group { margin-top:6px; }
+  .depgraph-detail-group-title { color:var(--muted); font-size:11px; font-weight:600; margin-bottom:2px; }
+  .depgraph-detail-degree { color:var(--muted); margin-top:6px; }
+
   .empty { color:var(--muted); text-align:center; margin-top:64px; }
   .loadingBox { display:flex; flex-direction:column; align-items:center; gap:14px; margin-top:80px; color:var(--muted); }
   .spinner { width:34px; height:34px; border-radius:50%; border:3px solid var(--line);
@@ -1587,6 +1641,8 @@
               <span x-text="t('tab_busybox')"></span><span class="cnt" x-text="fmtNum(extraCommands.length)"></span></button>
             <button :class="{active:tab==='services'}" @click="tab='services'">
               <span x-text="t('tab_services')"></span><span class="cnt" x-text="fmtNum(services.length)"></span></button>
+            <button :class="{active:tab==='depgraph'}" @click="tab='depgraph'; loadDepGraph()">
+              <span x-text="t('tab_depgraph')"></span><span class="cnt" x-text="fmtNum(depGraph ? depGraph.nodes.length : 0)"></span></button>
           </nav>
         </div>
 
@@ -2311,6 +2367,97 @@
           </div>
         </div>
 
+        <!-- DEPENDENCY GRAPH -->
+        <div x-show="tab==='depgraph'">
+          <h3 style="margin-top:0" x-text="t('tab_depgraph')"></h3>
+          <p class="meta" x-text="t('depgraph_hint')"></p>
+          <template x-if="depGraphLoading"><div class="empty" x-text="t('loading')"></div></template>
+          <template x-if="depGraphError"><div class="empty sev-crit" x-text="depGraphError"></div></template>
+          <template x-if="!depGraphLoading && !depGraphError && depGraph && !depGraph.nodes.length">
+            <div class="empty" x-text="t('depgraph_none')"></div>
+          </template>
+          <div x-show="!depGraphLoading && !depGraphError && depGraph && depGraph.nodes.length">
+            <p class="meta" x-show="depGraph && depGraph.truncated" x-text="t('depgraph_truncated')"></p>
+            <div class="depgraph-wrap">
+              <canvas class="depgraph-canvas" x-ref="depGraphCanvas"></canvas>
+              <div class="depgraph-legend">
+                <div class="depgraph-search">
+                  <input type="text" x-model="depGraphSearchQuery" @input="depGraphOnSearchInput()"
+                         @keydown.escape="depGraphClearSearch()" :placeholder="t('depgraph_search_placeholder')">
+                  <button class="depgraph-search-clear" x-show="depGraphSearchQuery || depGraphFocusedLabel"
+                          @click="depGraphClearSearch()">&times;</button>
+                </div>
+                <div class="depgraph-search-results" x-show="depGraphSearchMatches.length">
+                  <template x-for="m in depGraphSearchMatches" :key="m.id">
+                    <div class="depgraph-search-result" @click="depGraphFocusNode(m)" :title="m.path">
+                      <span class="depgraph-dot" :style="'background:'+depGraphKindColor(m.kind)"></span>
+                      <span class="depgraph-search-result-text">
+                        <span class="depgraph-search-result-label" x-text="m.label"></span>
+                        <span class="depgraph-search-result-path" x-show="m.path" x-text="m.path"></span>
+                      </span>
+                    </div>
+                  </template>
+                </div>
+                <div class="depgraph-search-empty" x-show="depGraphSearchQuery && !depGraphSearchMatches.length && !depGraphFocusedLabel"
+                     x-text="t('depgraph_search_none')"></div>
+                <div class="depgraph-legend-divider"></div>
+                <template x-for="k in DEPGRAPH_KINDS" :key="k.kind">
+                  <label class="depgraph-legend-row">
+                    <input type="checkbox" x-model="depGraphVisible[k.kind]" @change="depGraphSetVisible(k.kind, depGraphVisible[k.kind])">
+                    <span class="depgraph-dot" :style="'background:'+k.color"></span>
+                    <span x-text="t(k.labelKey)"></span>
+                    <span class="cnt" x-text="fmtNum(depGraphKindCounts[k.kind] || 0)"></span>
+                  </label>
+                </template>
+              </div>
+              <div class="depgraph-hint" x-text="t('depgraph_controls')"></div>
+              <!-- Not @click.outside: the very click that selects a node (on
+                   the canvas, necessarily "outside" this panel at the time
+                   it's clicked) would immediately be read as the dismissal
+                   too, clearing the selection in the same event. Dismissal
+                   is handled explicitly instead: the close button here, or
+                   clicking empty canvas background (see onDown's else
+                   branch, which calls onHoverChange(null)). -->
+              <div class="depgraph-detail" x-show="depGraphSelected">
+                <button class="depgraph-detail-close" @click="depGraphSelected=null; depGraphFocusNeighbors=[]">&times;</button>
+                <template x-if="depGraphSelected">
+                  <div>
+                    <div class="depgraph-detail-label" x-text="depGraphSelected.label"></div>
+                    <div class="depgraph-detail-kind" x-text="tDepGraphKind(depGraphSelected.kind)"></div>
+                    <div class="depgraph-detail-path" x-show="depGraphSelected.path" x-text="depGraphSelected.path"></div>
+                    <div class="depgraph-detail-degree" x-show="depGraphSelected.kind!=='root'"
+                         x-text="t('depgraph_detail_links')+': '+(depGraphSelected.degree||0)"></div>
+                  </div>
+                </template>
+                <!-- Listed as text, not just drawn on the canvas: a focused
+                     hub can have dozens of neighbors, far more than the
+                     collision-avoidance pass (search() / focus() above) can
+                     fit as on-canvas labels, so this is the only place every
+                     one of them -- and its actual path in the firmware --
+                     is guaranteed to be readable. -->
+                <template x-if="depGraphFocusNeighbors.length">
+                  <div class="depgraph-detail-groups">
+                    <template x-for="grp in depGraphFocusGroups()" :key="grp.key">
+                      <div class="depgraph-detail-group">
+                        <div class="depgraph-detail-group-title" x-text="t(grp.titleKey)+' ('+grp.items.length+')'"></div>
+                        <template x-for="n in grp.items" :key="n.id">
+                          <div class="depgraph-search-result" :title="n.path" @click="depGraphFocusNode(n)">
+                            <span class="depgraph-dot" :style="'background:'+depGraphKindColor(n.kind)"></span>
+                            <span class="depgraph-search-result-text">
+                              <span class="depgraph-search-result-label" x-text="n.label"></span>
+                              <span class="depgraph-search-result-path" x-show="n.path" x-text="n.path"></span>
+                            </span>
+                          </div>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- AI ANALYSIS -->
         <div x-show="tab==='ai'">
           <h3 style="margin-top:0" x-text="t('tab_ai')"></h3>
@@ -2377,7 +2524,7 @@ const SEVS = ["critical","high","medium","low","info"];
 const SHORT = {critical:"crit",high:"high",medium:"med",low:"low",info:"info"};
 // The six inventory views and the two string views used to be top-level tabs;
 // they are now children of one primary tab each, and these keep the parent lit.
-const INVENTORY_TABS = ["binaries","scripts","components","files","busybox","services"];
+const INVENTORY_TABS = ["binaries","scripts","components","files","busybox","services","depgraph"];
 const STRING_TABS = ["strings","sensitive"];
 
 // UI-chrome translations only. Finding titles/descriptions/vuln_class/component/rule
@@ -2570,6 +2717,31 @@ const I18N = {
   services_port_src_inetd: { en: "inetd.conf",                        zh: "inetd.conf" },
   services_port_src_initd_flag: { en: "init.d flag",                  zh: "init.d 启动参数" },
   services_port_src_default: { en: "well-known default",              zh: "已知默认端口" },
+  tab_depgraph:          { en: "Graph",                                zh: "关系图" },
+  depgraph_hint:         { en: "Binaries, shared libraries and config files as a force-directed graph, centered on the firmware root — containment (which directory a file lives under) plus the two real cross-cutting relationships: which shared library a binary links against (DT_NEEDED, resolved by name against this same tree) and which config file a binary's strings reference.",
+                           zh: "以固件根目录为中心的力导向关系图，节点是二进制、共享库和配置文件——既有包含关系(文件所属目录)，也有两种真正的交叉关联:二进制实际链接的共享库(按 DT_NEEDED 名称在同一固件内匹配)，以及二进制字符串中引用到的配置文件。" },
+  depgraph_none:         { en: "No binaries/libraries/config files to graph.", zh: "没有可供画图的二进制/库/配置文件。" },
+  depgraph_truncated:    { en: "Large firmware — graph capped at the best-connected nodes; some isolated leaves are not shown.",
+                           zh: "固件较大——关系图只保留了连接最多的节点，部分孤立的叶子节点未显示。" },
+  depgraph_controls:     { en: "Scroll to zoom · drag background to pan · drag a node to move it · click a node for details",
+                           zh: "滚轮缩放 · 拖拽空白处平移 · 拖拽节点可移动 · 点击节点查看详情" },
+  depgraph_kind_root:    { en: "Root",                                 zh: "根目录" },
+  depgraph_kind_dir:     { en: "Top-level directory",                 zh: "顶层目录" },
+  depgraph_kind_executable: { en: "Executable",                        zh: "可执行文件" },
+  depgraph_kind_sharedlib: { en: "Shared library",                    zh: "共享库" },
+  depgraph_kind_config:  { en: "Config file",                         zh: "配置文件" },
+  depgraph_edge_needs:   { en: "needs",                                zh: "依赖" },
+  depgraph_edge_reads:   { en: "reads",                                zh: "引用" },
+  depgraph_edge_contains: { en: "contains",                            zh: "包含" },
+  depgraph_detail_links: { en: "Connections",                          zh: "连接数" },
+  depgraph_search_placeholder: { en: "Find a binary or library…",      zh: "查找二进制或库文件…" },
+  depgraph_search_none:  { en: "No match",                             zh: "无匹配结果" },
+  depgraph_group_needs:        { en: "Depends on",                     zh: "依赖于" },
+  depgraph_group_neededby:     { en: "Depended on by",                 zh: "被依赖" },
+  depgraph_group_reads:        { en: "Reads (config)",                 zh: "读取配置" },
+  depgraph_group_readby:       { en: "Read by",                        zh: "被谁引用" },
+  depgraph_group_contains:     { en: "Contains",                       zh: "包含" },
+  depgraph_group_containedin:  { en: "Located in",                     zh: "所在目录" },
   tab_ai:                { en: "AI Analysis",                          zh: "AI分析" },
   ai_tab_hint:           { en: "AI-assisted triage over this job's findings — pick a configured provider and run an on-demand analysis. The AI only ever reads findings already computed by the scan; it does not re-scan the firmware.",
                            zh: "基于本次扫描结果的 AI 辅助分析——选择一个已配置的 AI 服务商，按需触发分析。AI 只读取扫描已产出的 findings，不会重新扫描固件。" },
@@ -2788,7 +2960,460 @@ const DEFAULT_SENSITIVE_KEYWORDS = [
   "jtag", "uart", "factory_test", "engineering_mode",
 ];
 
+// Dependency relationship graph (FR-INV "关联图", ifda/report/depgraph.py):
+// node/edge styling plus a small self-contained spring-embedder. No charting
+// library is vendored here (only alpine.min.js is, under /vendor) so this is
+// a from-scratch force layout, same spirit as piechart.py's hand-rolled CUDA/
+// Pillow renderer on the Python side. Kept outside app()'s reactive data —
+// per-tick node coordinates for up to depgraph.MAX_NODES (1500) nodes would
+// otherwise all be wrapped in Alpine's reactivity proxy, for data nothing
+// outside this module ever reads.
+const DEPGRAPH_KINDS = [
+  { kind: "root",       labelKey: "depgraph_kind_root",       color: "#f1f5f9", baseR: 9  },
+  { kind: "dir",        labelKey: "depgraph_kind_dir",        color: "#6366f1", baseR: 6  },
+  { kind: "executable", labelKey: "depgraph_kind_executable", color: "#22c55e", baseR: 3  },
+  { kind: "shared-lib", labelKey: "depgraph_kind_sharedlib",  color: "#38bdf8", baseR: 3  },
+  { kind: "config",     labelKey: "depgraph_kind_config",     color: "#f97316", baseR: 3  },
+];
+const DEPGRAPH_EDGE_COLOR = {
+  contains: "rgba(148,163,184,0.16)", needs: "rgba(99,102,241,0.65)", reads: "rgba(249,115,22,0.65)",
+};
+// Total physics steps to run once on load before settling (matching the
+// reference screenshot's static, already-converged look) -- split across
+// animation frames (a few steps/frame) so a ~1500-node layout doesn't block
+// the main thread in one long task.
+const DEPGRAPH_SETTLE_STEPS = 220;
+const DEPGRAPH_STEPS_PER_FRAME = 3;
+
+function createDepGraphSim(canvas, graph, onHoverChange) {
+  const kindMeta = Object.fromEntries(DEPGRAPH_KINDS.map(k => [k.kind, k]));
+  const idIndex = new Map();
+  const nodes = graph.nodes.map((n, i) => {
+    idIndex.set(n.id, i);
+    return { ...n, x: (Math.random() - 0.5) * 900, y: (Math.random() - 0.5) * 900,
+             vx: 0, vy: 0, fx: 0, fy: 0, degree: 0, visible: true, pinned: false };
+  });
+  const edges = [];
+  for (const e of graph.edges) {
+    const s = idIndex.get(e.source), t = idIndex.get(e.target);
+    if (s === undefined || t === undefined || s === t) continue;
+    edges.push({ s, t, kind: e.kind });
+    nodes[s].degree++; nodes[t].degree++;
+  }
+  const rootIdx = nodes.findIndex((n) => n.kind === "root");
+  if (rootIdx >= 0) { nodes[rootIdx].x = 0; nodes[rootIdx].y = 0; }
+
+  function radiusOf(n) {
+    const meta = kindMeta[n.kind] || kindMeta.config;
+    if (n.kind === "root") return meta.baseR;
+    if (n.kind === "dir") return meta.baseR + Math.sqrt(Math.max(n.bytes || 0, 0)) / 110;
+    return meta.baseR + Math.min(Math.sqrt(n.degree) * 2.4, 16);
+  }
+  for (const n of nodes) n.r = radiusOf(n);
+
+  const REPULSION = 2800, SPRING = 0.018, SPRING_LEN = 60, CENTER_PULL = 0.0035, DAMPING = 0.80;
+  // This is a plain Euler integrator, not a stable solver: with up to
+  // depgraph.MAX_NODES (1500) nodes, two that start close (random initial
+  // placement, O(n) collisions likely at that density) repel each other
+  // with a force the 1/d^2 law makes huge at short range, and without a
+  // cap that single step's velocity compounds every following step instead
+  // of settling -- a handful of nodes "explode" to coordinates many orders
+  // of magnitude past the rest, which then wrecks fitToView()'s bounding
+  // box (dominated by the outliers) and makes every normal node collapse
+  // into an invisible single pixel. Clamping speed is the standard fix.
+  const MAX_SPEED = 40;
+  function physicsStep() {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      a.fx = -a.x * CENTER_PULL; a.fy = -a.y * CENTER_PULL;
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        let dx = a.x - b.x, dy = a.y - b.y;
+        let d2 = dx * dx + dy * dy; if (d2 < 4) d2 = 4;
+        const f = REPULSION / d2;
+        const d = Math.sqrt(d2);
+        const ux = dx / d, uy = dy / d;
+        a.fx += ux * f; a.fy += uy * f;
+        b.fx -= ux * f; b.fy -= uy * f;
+      }
+    }
+    for (const e of edges) {
+      const a = nodes[e.s], b = nodes[e.t];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = SPRING * (d - SPRING_LEN);
+      const ux = dx / d, uy = dy / d;
+      a.fx += ux * f; a.fy += uy * f;
+      b.fx -= ux * f; b.fy -= uy * f;
+    }
+    for (const n of nodes) {
+      if (n.pinned) { n.vx = 0; n.vy = 0; continue; }
+      n.vx = (n.vx + n.fx) * DAMPING;
+      n.vy = (n.vy + n.fy) * DAMPING;
+      const speed = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
+      if (speed > MAX_SPEED) { n.vx = n.vx / speed * MAX_SPEED; n.vy = n.vy / speed * MAX_SPEED; }
+      n.x += n.vx; n.y += n.vy;
+    }
+    if (rootIdx >= 0) {
+      nodes[rootIdx].x = 0; nodes[rootIdx].y = 0; nodes[rootIdx].vx = 0; nodes[rootIdx].vy = 0;
+    }
+  }
+
+  const view = { scale: 1, ox: 0, oy: 0 }; // screen = world*scale + offset
+  let dragNode = null, dragging = false, panLast = null, hoverIdx = -1;
+  // Search/focus (FR-INV follow-up: a real firmware runs to hundreds of
+  // shared libs, past the point a human can just eyeball the graph to find
+  // one -- see the 1287-node /home/init3/Downloads/9110b scan this was
+  // built against). focusedIdx is the matched node; focusedSet is it plus
+  // every node one edge away (any kind -- needs/reads for what it depends
+  // on or is depended on by, contains for which directory it lives under),
+  // so the searched-for node's whole immediate context stays visible while
+  // everything else dims out of the way.
+  let focusedIdx = -1, focusedSet = null;
+  let settleStepsLeft = DEPGRAPH_SETTLE_STEPS;
+  let rafId = null, destroyed = false, fittedOnce = false;
+
+  function centerView() {
+    const r = canvas.getBoundingClientRect();
+    view.ox = r.width / 2; view.oy = r.height / 2;
+  }
+
+  // REPULSION is tuned for a graph small enough to read at scale 1 (the
+  // reference screenshot's handful of nodes); at depgraph.MAX_NODES scale
+  // (up to 1500) the same force spreads nodes across a world many times
+  // the canvas's size, so without this only the pinned root (world origin,
+  // screen-centered by centerView()) stays in view -- everything else
+  // settles off-screen. Run once, right after the settle loop finishes, so
+  // the picture jumps straight to a readable zoom instead of opening on an
+  // almost-empty canvas.
+  function fitToIndices(indices, padFactor) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const i of indices) {
+      const n = nodes[i];
+      minX = Math.min(minX, n.x - n.r); maxX = Math.max(maxX, n.x + n.r);
+      minY = Math.min(minY, n.y - n.r); maxY = Math.max(maxY, n.y + n.r);
+    }
+    if (!isFinite(minX)) return;
+    const w = Math.max(maxX - minX, 1), h = Math.max(maxY - minY, 1);
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    view.scale = Math.min(Math.max(Math.min(r.width / w, r.height / h) * padFactor, 0.02), 8);
+    view.ox = r.width / 2 - (minX + maxX) / 2 * view.scale;
+    view.oy = r.height / 2 - (minY + maxY) / 2 * view.scale;
+  }
+
+  function fitToView() {
+    if (!nodes.length) return;
+    fitToIndices(nodes.keys(), 0.92);
+  }
+
+  function worldToScreen(x, y) { return [x * view.scale + view.ox, y * view.scale + view.oy]; }
+  function screenToWorld(x, y) { return [(x - view.ox) / view.scale, (y - view.oy) / view.scale]; }
+
+  function nodeAt(sx, sy) {
+    const [wx, wy] = screenToWorld(sx, sy);
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n.visible) continue;
+      const dx = n.x - wx, dy = n.y - wy;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const hitR = Math.max(n.r, 5) + 2;
+      if (d <= hitR && d < bestD) { best = i; bestD = d; }
+    }
+    return best;
+  }
+
+  function draw() {
+    const r = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(r.width * dpr) || canvas.height !== Math.round(r.height * dpr)) {
+      canvas.width = Math.max(1, Math.round(r.width * dpr));
+      canvas.height = Math.max(1, Math.round(r.height * dpr));
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+
+    ctx.lineWidth = 1;
+    for (const e of edges) {
+      const a = nodes[e.s], b = nodes[e.t];
+      if (!a.visible || !b.visible) continue;
+      const inFocus = !focusedSet || (focusedSet.has(e.s) && focusedSet.has(e.t));
+      const [ax, ay] = worldToScreen(a.x, a.y), [bx, by] = worldToScreen(b.x, b.y);
+      ctx.strokeStyle = DEPGRAPH_EDGE_COLOR[e.kind] || DEPGRAPH_EDGE_COLOR.contains;
+      ctx.globalAlpha = inFocus ? 1 : 0.05;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Label candidates are collected while drawing dots, then placed in a
+    // second pass (see below) -- picking where a label goes requires
+    // knowing about every other label that might want the same screen
+    // space, which isn't known yet mid-loop.
+    const labelCandidates = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n.visible) continue;
+      const inFocus = !focusedSet || focusedSet.has(i);
+      const [sx, sy] = worldToScreen(n.x, n.y);
+      const meta = kindMeta[n.kind] || kindMeta.config;
+      const rr = n.r * Math.max(view.scale, 0.35);
+      ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 1.5), 0, Math.PI * 2);
+      ctx.fillStyle = meta.color;
+      ctx.globalAlpha = inFocus ? (i === hoverIdx ? 1 : 0.9) : 0.12;
+      ctx.fill();
+      if (i === hoverIdx || i === focusedIdx) {
+        ctx.lineWidth = 2; ctx.strokeStyle = i === focusedIdx ? "#facc15" : "#ffffff";
+        ctx.globalAlpha = 1; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // Labels only for hub-ish nodes (root/dir, or a well-connected leaf) at
+      // a readable zoom -- matching the reference screenshot, where only the
+      // bigger circles carry a name and the long tail of small dots don't.
+      // A search's focusedSet is the exception: every node in a searched
+      // node's immediate context gets a label, since the whole point is
+      // identifying each of them, not just the hub-ish ones.
+      const showLabel = n.kind === "root" || n.kind === "dir" || n.degree >= 4 || i === hoverIdx ||
+                         (focusedSet && focusedSet.has(i));
+      if (showLabel && inFocus && view.scale > 0.25) {
+        labelCandidates.push({ i, n, sx, sy, rr });
+      }
+    }
+
+    // Collision-avoidance pass: a focused node's whole one-hop neighborhood
+    // gets a label (showLabel above), and that neighborhood is exactly the
+    // case where the force layout's real node positions -- never recomputed
+    // just because the view zoomed in on them -- can leave many of them a
+    // few pixels apart, stacking their labels into an unreadable smear.
+    // Priority order matters more than placement cleverness here: the
+    // hovered/focused node and hub nodes (root/dir) should win the default
+    // slot, well-connected leaves come next, and a label that still can't
+    // find a free spot is skipped outright -- a few missing labels read
+    // better than a block of overlapping text.
+    labelCandidates.sort((a, b) => {
+      const rank = c => (c.i === hoverIdx || c.i === focusedIdx) ? 0 : (c.n.kind === "root" || c.n.kind === "dir") ? 1 : 2;
+      const ra = rank(a), rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      return (b.n.degree || 0) - (a.n.degree || 0);
+    });
+    ctx.font = "11px ui-sans-serif,system-ui,sans-serif";
+    ctx.fillStyle = "rgba(241,245,249,0.92)";
+    const placed = [];
+    const LH = 14; // approx. line height in screen px, for vertical offset candidates
+    const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for (const c of labelCandidates) {
+      const w = ctx.measureText(c.n.label).width;
+      const baseX = c.sx + c.rr + 4, baseY = c.sy + 4;
+      // Try the default slot first (right of the dot), then a few vertical
+      // offsets up/down before giving up -- cheap enough to do per label,
+      // and covers the common case of two neighbors sitting almost on top
+      // of each other.
+      const offsets = [[0, 0], [0, -LH], [0, LH], [0, -2 * LH], [0, 2 * LH]];
+      let rect = null;
+      for (const [dx, dy] of offsets) {
+        const candidate = { x: baseX + dx, y: baseY + dy - 11, w: w + 2, h: LH };
+        if (!placed.some(p => overlaps(candidate, p))) { rect = candidate; break; }
+      }
+      if (!rect) continue;
+      placed.push(rect);
+      ctx.fillText(c.n.label, baseX + (rect.x - baseX), baseY + (rect.y + 11 - baseY));
+    }
+  }
+
+  function tick() {
+    if (destroyed) return;
+    if (settleStepsLeft > 0) {
+      const n = Math.min(DEPGRAPH_STEPS_PER_FRAME, settleStepsLeft);
+      for (let i = 0; i < n; i++) physicsStep();
+      settleStepsLeft -= n;
+      if (settleStepsLeft === 0 && !fittedOnce) { fitToView(); fittedOnce = true; }
+    }
+    draw();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function resettle(extraSteps) {
+    settleStepsLeft = Math.max(settleStepsLeft, extraSteps);
+  }
+
+  function onWheel(ev) {
+    ev.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const sx = ev.clientX - r.left, sy = ev.clientY - r.top;
+    const [wx, wy] = screenToWorld(sx, sy);
+    const factor = Math.exp(-ev.deltaY * 0.0012);
+    view.scale = Math.min(Math.max(view.scale * factor, 0.08), 8);
+    view.ox = sx - wx * view.scale; view.oy = sy - wy * view.scale;
+  }
+  function onDown(ev) {
+    const r = canvas.getBoundingClientRect();
+    const sx = ev.clientX - r.left, sy = ev.clientY - r.top;
+    const hit = nodeAt(sx, sy);
+    if (hit >= 0) {
+      dragNode = hit; nodes[hit].pinned = true;
+      if (onHoverChange) onHoverChange(nodes[hit]);
+    } else {
+      dragging = true; panLast = [ev.clientX, ev.clientY];
+      if (onHoverChange) onHoverChange(null);
+    }
+  }
+  function onMove(ev) {
+    const r = canvas.getBoundingClientRect();
+    const sx = ev.clientX - r.left, sy = ev.clientY - r.top;
+    if (dragNode !== null) {
+      const [wx, wy] = screenToWorld(sx, sy);
+      const n = nodes[dragNode];
+      if (n.kind !== "root") { n.x = wx; n.y = wy; }
+      resettle(30);
+      return;
+    }
+    if (dragging && panLast) {
+      view.ox += ev.clientX - panLast[0]; view.oy += ev.clientY - panLast[1];
+      panLast = [ev.clientX, ev.clientY];
+      return;
+    }
+    const hit = nodeAt(sx, sy);
+    if (hit !== hoverIdx) {
+      hoverIdx = hit;
+      canvas.style.cursor = hit >= 0 ? "pointer" : "grab";
+    }
+  }
+  function onUp() {
+    if (dragNode !== null) nodes[dragNode].pinned = false;
+    dragNode = null; dragging = false; panLast = null;
+  }
+  function onLeave() { if (hoverIdx >= 0) { hoverIdx = -1; if (onHoverChange) onHoverChange(null); } }
+
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.addEventListener("mousedown", onDown);
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+  canvas.addEventListener("mouseleave", onLeave);
+
+  function start() {
+    // The tab's x-show may only just have switched to display:block, so the
+    // canvas can still measure 0x0 for a frame -- retry centering once more
+    // on the next frame rather than permanently mis-centering the view.
+    centerView();
+    if (canvas.getBoundingClientRect().width === 0) {
+      requestAnimationFrame(start);
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  start();
+
+  return {
+    setVisible(kind, visible) {
+      for (const n of nodes) if (n.kind === kind) n.visible = visible;
+      draw();
+    },
+    counts() {
+      const out = {};
+      for (const n of nodes) out[n.kind] = (out[n.kind] || 0) + 1;
+      return out;
+    },
+    // Case-insensitive substring match on the label (what's shown, and what
+    // a person actually remembers -- "libssl" or "busybox"), falling back
+    // to the full path only when nothing matched by label, so a common
+    // basename many directories share doesn't flood the list with results
+    // named identically. Capped well under a dropdown's usable length.
+    //
+    // Within the label matches, an exact match ranks first and a
+    // prefix match second, ahead of a mere substring hit, with shorter
+    // labels as the tiebreaker -- without this, searching "qtcar" on a
+    // tree with both a `QtCar` binary and dozens of `libQtCarXxx.so`
+    // libraries buried the one thing actually named "QtCar" past the
+    // dropdown's cap, under every library that merely contains it.
+    search(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const byLabel = [];
+      const byPath = [];
+      for (const n of nodes) {
+        if (n.kind === "root") continue;
+        if (n.label.toLowerCase().includes(q)) byLabel.push(n);
+        else if (n.path && n.path.toLowerCase().includes(q)) byPath.push(n);
+      }
+      const rank = n => {
+        const label = n.label.toLowerCase();
+        if (label === q) return 0;
+        if (label.startsWith(q)) return 1;
+        return 2;
+      };
+      byLabel.sort((a, b) => {
+        const ra = rank(a), rb = rank(b);
+        return ra !== rb ? ra - rb : a.label.length - b.label.length;
+      });
+      return byLabel.concat(byPath).slice(0, 20)
+        .map(n => ({ id: n.id, label: n.label, kind: n.kind, path: n.path || "" }));
+    },
+    // Selects one node as the search target: it plus everything one edge
+    // away (its dependencies, what depends on it, and the directory/config
+    // context around it) stays fully visible: every other node and edge
+    // dims out of the way, and the view zooms to frame just that
+    // neighborhood -- the whole point being to find one thing in a graph
+    // with hundreds of candidates, not to keep browsing the rest of it.
+    // Pass a falsy id to clear the focus and return to the full graph.
+    //
+    // Returns the self node plus every neighbor's own label/path/kind and
+    // which edge connects it (and in which direction) -- the canvas labels
+    // a dense neighborhood like this get are capped by the collision-avoidance
+    // pass above, so the caller renders the complete list as text alongside
+    // the graph instead of relying on what fit on the nodes themselves.
+    focus(nodeId) {
+      if (!nodeId) {
+        focusedIdx = -1; focusedSet = null;
+        fitToView();
+        draw();
+        return null;
+      }
+      const idx = nodes.findIndex(n => n.id === nodeId);
+      if (idx < 0) return null;
+      focusedIdx = idx;
+      const set = new Set([idx]);
+      const neighbors = [];
+      for (const e of edges) {
+        let otherIdx = -1, outward = false;
+        if (e.s === idx) { otherIdx = e.t; outward = true; }
+        else if (e.t === idx) { otherIdx = e.s; outward = false; }
+        else continue;
+        set.add(otherIdx);
+        const other = nodes[otherIdx];
+        neighbors.push({ id: other.id, label: other.label, kind: other.kind, path: other.path || "",
+                          edgeKind: e.kind, outward });
+      }
+      focusedSet = set;
+      fitToIndices(set, 0.6);
+      draw();
+      const self = nodes[idx];
+      return {
+        self: { id: self.id, label: self.label, kind: self.kind, path: self.path || "", degree: self.degree || 0 },
+        neighbors,
+      };
+    },
+    destroy() {
+      destroyed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      canvas.removeEventListener("mouseleave", onLeave);
+    },
+  };
+}
+
 function app() {
+  // Live force-simulation instance (see createDepGraphSim) -- a closure
+  // variable, not reactive `data`, so Alpine never wraps per-frame node
+  // coordinates in its reactivity proxy. Lives for as long as the page does;
+  // loadDepGraph()/closeDepGraph() destroy and replace it on job switch.
+  let _depGraphSim = null;
   return {
     SEVS, SHORT,
     theme: localStorage.getItem("ifda-theme") || "midnight",
@@ -2829,6 +3454,18 @@ function app() {
     // WiFi daemons -- see ifda/inventory/service_id.py) -- small enough to
     // load whole, unlike findings/files.
     services: [], servicesCategoryFilter: "", servicesQuery: "",
+    // Dependency relationship graph (FR-INV "关联图") -- lazily fetched only
+    // when the tab is opened (unlike busybox/services above, this can carry
+    // up to depgraph.MAX_NODES=1500 nodes' worth of positions/edges, not
+    // worth paying for on every report load). `depGraph` holds the raw
+    // {nodes, edges, truncated} the API returns; the live force-simulation
+    // instance (`_depGraphSim`, module-scope, not reactive data -- see
+    // createDepGraphSim) owns per-frame node coordinates.
+    DEPGRAPH_KINDS,
+    depGraph: null, depGraphLoading: false, depGraphError: "", depGraphLoadedFor: "",
+    depGraphVisible: Object.fromEntries(DEPGRAPH_KINDS.map(k => [k.kind, true])),
+    depGraphKindCounts: {}, depGraphSelected: null,
+    depGraphSearchQuery: "", depGraphSearchMatches: [], depGraphFocusedLabel: "", depGraphFocusNeighbors: [],
     // Files tab content preview (config files, shell scripts, ... -- not
     // binaries/symlinks): fetched on demand and cached per path so toggling
     // the same row open/closed doesn't re-fetch.
@@ -3142,6 +3779,13 @@ function app() {
         }
         this.summary = await r.json();
         this.filePreviewPath = ""; this.filePreviewCache = {}; this.filesKindFilter = "";
+        // depGraph is lazy-loaded (not in the `steps` Promise.all below) --
+        // explicitly drop the previous job's graph/sim here, or switching
+        // jobs while the Graph tab is open would keep showing stale data
+        // until the tab happened to be clicked again.
+        if (_depGraphSim) { _depGraphSim.destroy(); _depGraphSim = null; }
+        this.depGraph = null; this.depGraphLoadedFor = ""; this.depGraphError = "";
+        this.depGraphSearchQuery = ""; this.depGraphSearchMatches = []; this.depGraphFocusedLabel = "";
         // Filters/selections (severity toggles, vuln-class, the Sensitive
         // tab's per-binary picker, the Strings tab's binary picker) are
         // scoped to whichever report was loaded when they were set. Left
@@ -3300,6 +3944,90 @@ function app() {
       const r = await this.apiFetch(`/api/jobs/${this.selectedId}/services`);
       this.services = r.ok ? await r.json() : [];
       this.servicesCategoryFilter = ""; this.servicesQuery = "";
+    },
+    // Lazy, per-job load (see depGraph's data comment above). Re-fetching
+    // when the tab is reopened for the *same* job would just redo an
+    // expensive layout for identical data, so this is cached by job id via
+    // depGraphLoadedFor, the same guard pattern as aiAnalysis-on-tab-open.
+    async loadDepGraph() {
+      if (this.depGraphLoadedFor === this.selectedId && this.depGraph) return;
+      this.depGraphLoading = true; this.depGraphError = "";
+      if (_depGraphSim) { _depGraphSim.destroy(); _depGraphSim = null; }
+      try {
+        const r = await this.apiFetch(`/api/jobs/${this.selectedId}/dep-graph`);
+        if (!r.ok) {
+          const j = await r.json().catch(() => ({}));
+          this.depGraphError = j.error || `HTTP ${r.status}`;
+          return;
+        }
+        const g = await r.json();
+        this.depGraph = { nodes: g.nodes || [], edges: g.edges || [], truncated: !!g.truncated };
+        this.depGraphLoadedFor = this.selectedId;
+        await this.$nextTick();
+        const canvas = this.$refs.depGraphCanvas;
+        if (canvas && this.depGraph.nodes.length) {
+          this.depGraphSelected = null;
+          _depGraphSim = createDepGraphSim(canvas, this.depGraph, (node) => {
+            this.depGraphSelected = node; this.depGraphFocusNeighbors = [];
+          });
+          this.depGraphKindCounts = _depGraphSim.counts();
+          for (const k of Object.keys(this.depGraphVisible)) {
+            if (!this.depGraphVisible[k]) _depGraphSim.setVisible(k, false);
+          }
+        }
+      } catch (e) {
+        this.depGraphError = String(e);
+      } finally {
+        this.depGraphLoading = false;
+      }
+    },
+    depGraphSetVisible(kind, visible) {
+      if (_depGraphSim) _depGraphSim.setVisible(kind, visible);
+    },
+    tDepGraphKind(kind) {
+      const meta = DEPGRAPH_KINDS.find(k => k.kind === kind);
+      return meta ? this.t(meta.labelKey) : kind;
+    },
+    depGraphKindColor(kind) {
+      const meta = DEPGRAPH_KINDS.find(k => k.kind === kind);
+      return meta ? meta.color : "#888";
+    },
+    depGraphOnSearchInput() {
+      this.depGraphFocusedLabel = "";
+      this.depGraphSearchMatches = _depGraphSim ? _depGraphSim.search(this.depGraphSearchQuery) : [];
+    },
+    depGraphFocusNode(match) {
+      const result = _depGraphSim ? _depGraphSim.focus(match.id) : null;
+      this.depGraphSearchQuery = match.label;
+      this.depGraphFocusedLabel = match.label;
+      this.depGraphSearchMatches = [];
+      this.depGraphSelected = result ? result.self : null;
+      this.depGraphFocusNeighbors = result ? result.neighbors : [];
+    },
+    depGraphClearSearch() {
+      this.depGraphSearchQuery = ""; this.depGraphSearchMatches = []; this.depGraphFocusedLabel = "";
+      this.depGraphSelected = null; this.depGraphFocusNeighbors = [];
+      if (_depGraphSim) _depGraphSim.focus(null);
+    },
+    // Groups a focused node's neighbors the way a person actually reasons
+    // about dependencies -- what it needs, what needs it, what config it
+    // reads (or is read by), and where it sits in the directory tree --
+    // rather than as one flat, unlabeled list.
+    depGraphFocusGroups() {
+      const g = { needs: [], neededBy: [], reads: [], readBy: [], contains: [], containedIn: [] };
+      for (const n of this.depGraphFocusNeighbors) {
+        if (n.edgeKind === "needs") (n.outward ? g.needs : g.neededBy).push(n);
+        else if (n.edgeKind === "reads") (n.outward ? g.reads : g.readBy).push(n);
+        else if (n.edgeKind === "contains") (n.outward ? g.contains : g.containedIn).push(n);
+      }
+      return [
+        { key: "needs", titleKey: "depgraph_group_needs", items: g.needs },
+        { key: "neededBy", titleKey: "depgraph_group_neededby", items: g.neededBy },
+        { key: "reads", titleKey: "depgraph_group_reads", items: g.reads },
+        { key: "readBy", titleKey: "depgraph_group_readby", items: g.readBy },
+        { key: "contains", titleKey: "depgraph_group_contains", items: g.contains },
+        { key: "containedIn", titleKey: "depgraph_group_containedin", items: g.containedIn },
+      ].filter(grp => grp.items.length);
     },
     // Preview only makes sense for text-ish, non-ELF files -- every
     // non-binary, non-symlink kind (config/script/other), which is exactly

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -78,6 +79,83 @@ func TestDirBreakdownDefaultsToEmpty(t *testing.T) {
 	}
 	if strings.TrimSpace(string(summary.DirBreakdown)) != "[]" {
 		t.Errorf("DirBreakdown = %s, want []", summary.DirBreakdown)
+	}
+}
+
+// dep_graph (FR-INV, "关联图") round-trips through Ingest -> GetDepGraph ->
+// ExportFull, the same shape ifda/report/depgraph.py's build_dep_graph()
+// produces: {"nodes": [...], "edges": [...], "truncated": bool}. Unlike
+// dir_breakdown/services (arrays, default "[]"), this is an object, so its
+// empty default must be "{}" -- see GetDepGraph.
+func TestDepGraphRoundTrip(t *testing.T) {
+	db, err := NewReportDB(filepath.Join(t.TempDir(), "reports.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportJSON := []byte(`{
+		"target": "/fw", "tool_version": "test", "generated_at": "now",
+		"binaries": [], "scripts": [], "components": [], "findings": [],
+		"dep_graph": {
+			"nodes": [
+				{"id": "/", "kind": "root", "label": "/"},
+				{"id": "bin:/bin/app", "kind": "executable", "label": "app"},
+				{"id": "bin:/lib/libfoo.so", "kind": "shared-lib", "label": "libfoo.so"}
+			],
+			"edges": [
+				{"source": "bin:/bin/app", "target": "bin:/lib/libfoo.so", "kind": "needs"}
+			],
+			"truncated": false
+		}
+	}`)
+	if _, _, _, err := db.Ingest("job-1", reportJSON, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	graph, err := db.GetDepGraph("job-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(graph), `"libfoo.so"`) || !strings.Contains(string(graph), `"needs"`) {
+		t.Errorf("GetDepGraph missing expected content: %s", graph)
+	}
+
+	full, err := db.ExportFull("job-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), `"dep_graph"`) || !strings.Contains(string(full), `"libfoo.so"`) {
+		t.Errorf("ExportFull does not include dep_graph: %s", full)
+	}
+}
+
+// A report that omits dep_graph entirely (a report from before this field
+// existed, or a single-file target with nothing to graph) must degrade to
+// "{}" via orEmptyObject at Ingest time, not error -- and must not be
+// confused with the array-shaped defaults (dir_breakdown, services) that
+// default to "[]" instead. The frontend treats a missing/empty "nodes" the
+// same as a graph with none, so "{}" alone (rather than a fully-populated
+// {"nodes":[],"edges":[],"truncated":false}) is a valid empty state here.
+func TestDepGraphDefaultsToEmptyObject(t *testing.T) {
+	db, err := NewReportDB(filepath.Join(t.TempDir(), "reports.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportJSON := []byte(`{
+		"target": "/fw", "tool_version": "test", "generated_at": "now",
+		"binaries": [], "scripts": [], "components": [], "findings": []
+	}`)
+	if _, _, _, err := db.Ingest("job-1", reportJSON, nil); err != nil {
+		t.Fatal(err)
+	}
+	graph, err := db.GetDepGraph("job-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := json.Marshal(json.RawMessage(graph)); err != nil {
+		t.Fatalf("GetDepGraph default is not valid JSON: %s", graph)
+	}
+	if strings.TrimSpace(string(graph)) != "{}" {
+		t.Errorf("GetDepGraph default = %s, want {}", graph)
 	}
 }
 

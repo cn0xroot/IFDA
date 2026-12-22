@@ -90,6 +90,13 @@ class BinaryInfo:
     mitigations: Mitigations = field(default_factory=Mitigations)
     imports: list[str] = field(default_factory=list)
     exports: list[str] = field(default_factory=list)
+    # DT_NEEDED entries from the dynamic section (e.g. "libssl.so.1.1") --
+    # the actual link-time dependency names, as opposed to `imports` (symbol
+    # names with no library attribution). Feeds the dependency graph
+    # (ifda/report/depgraph.py): resolved against the other binaries/libs
+    # found in the same tree by basename, since there is no on-disk loader
+    # here to follow DT_RPATH/DT_RUNPATH/ld.so.conf for real.
+    needed_libs: list[str] = field(default_factory=list)
     functions: list[Function] = field(default_factory=list)
     strings: list[str] = field(default_factory=list)
     # Non-fatal problems encountered while analyzing this binary.
@@ -284,6 +291,13 @@ class AnalysisReport:
     # --chart output was requested) -- see report/piechart.py.
     dir_breakdown: list = field(default_factory=list)
     dir_chart_renderer: str = ""
+    # Dependency relationship graph (FR-INV, "关联图"): binaries, shared
+    # libraries and config files as nodes, centered on the scanned target's
+    # root ("/"), with both containment edges (root -> top-level dir ->
+    # file) and the real cross-cutting relationships -- which .so a binary
+    # links against, which config file it references -- see
+    # ifda/report/depgraph.py for how this is built.
+    dep_graph: dict = field(default_factory=dict)
 
 
 def to_dict(obj) -> dict:
