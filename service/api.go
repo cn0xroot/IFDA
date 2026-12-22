@@ -190,6 +190,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/jobs/batch-delete", a.auth(a.batchDeleteJobs))
 	mux.HandleFunc("POST /api/compare", a.auth(a.getCompare))
 	mux.HandleFunc("POST /api/compare/binary-diff", a.auth(a.getBinaryDiff))
+	mux.HandleFunc("POST /api/compare/binary-pair", a.auth(a.compareBinaries))
 	mux.HandleFunc("GET /api/triage/history", a.auth(a.triageHistory))
 	mux.HandleFunc("GET /api/vulndb", a.auth(a.getVulnDB))
 	mux.HandleFunc("POST /api/chart/pie", a.auth(a.renderPieChart))

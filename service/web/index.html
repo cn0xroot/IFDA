@@ -898,7 +898,7 @@
   <div class="modalCard wide">
     <button type="button" class="modalClose" @click="closeBinDiff()" title="Close">×</button>
     <h2 x-text="t('bindiff_title')"></h2>
-    <p class="tag" :title="binDiffPath" x-text="shortPath(binDiffPath)"></p>
+    <p class="tag" :title="binDiffPath" x-text="binDiffPath"></p>
 
     <div class="empty" x-show="binDiffLoading" x-text="t('bindiff_loading')"></div>
     <p class="sev-crit" x-show="!binDiffLoading && binDiffError" x-text="binDiffError"></p>
@@ -1234,6 +1234,53 @@
           </select>
           <button @click="runCompare()" x-text="t('btn_run_compare')"></button>
         </div>
+
+        <h3 style="margin-top:22px" x-text="t('binary_pair_h')"></h3>
+        <p class="meta" x-text="t('binary_pair_hint')"></p>
+        <div class="filters">
+          <input type="text" x-model="binPairPathA" :placeholder="t('binary_pair_path_a')" style="flex:1;min-width:220px">
+          <input type="text" x-model="binPairPathB" :placeholder="t('binary_pair_path_b')" style="flex:1;min-width:220px">
+          <button @click="runBinaryPairCompare()" :disabled="!binPairPathA || !binPairPathB || binPairComparing" x-text="t('btn_run_compare')"></button>
+        </div>
+        <p class="sev-crit" x-show="binPairError" x-text="binPairError"></p>
+        <template x-if="binPairComparing">
+          <div class="loadingBox"><span class="spinner sm"></span> <span x-text="t('comparing')"></span></div>
+        </template>
+        <template x-if="binPairResult && !binPairComparing">
+          <div>
+            <div class="cards">
+              <div class="card"><div class="n" :class="binPairResult.identical?'sev-low':'sev-crit'" x-text="binPairResult.identical?'=':'≠'"></div><div class="l" x-text="t('binary_pair_identical')"></div></div>
+              <div class="card"><div class="n sev-crit" x-text="binPairResult.stringsAddedTotal"></div><div class="l" x-text="t('compare_status_added')"></div></div>
+              <div class="card"><div class="n sev-high" x-text="binPairResult.stringsRemovedTotal"></div><div class="l" x-text="t('compare_status_removed')"></div></div>
+            </div>
+            <div class="table-wrap">
+              <table class="bins">
+                <thead><tr><th></th><th>A</th><th>B</th></tr></thead>
+                <tbody>
+                  <tr><td x-text="t('th_path')"></td><td class="path" :title="binPairResult.fileA.path" x-text="shortPath(binPairResult.fileA.path)"></td><td class="path" :title="binPairResult.fileB.path" x-text="shortPath(binPairResult.fileB.path)"></td></tr>
+                  <tr><td x-text="t('th_size')"></td><td x-text="binPairResult.fileA.size"></td><td x-text="binPairResult.fileB.size"></td></tr>
+                  <tr><td>MD5</td><td class="path" x-text="binPairResult.fileA.md5"></td><td class="path" x-text="binPairResult.fileB.md5"></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="ghost sm" style="margin-top:10px" :title="t('bindiff_hint')"
+                    @click="openBinDiff(binPairPathA, binPairPathB, '', '', shortPath(binPairPathA)+' vs '+shortPath(binPairPathB))"
+                    x-text="t('bindiff_btn')"></button>
+
+            <h3 style="margin-top:18px" x-text="t('compare_strings')"></h3>
+            <p class="meta" x-text="t('compare_status_added')+': '+binPairResult.stringsAddedTotal+'  ·  '+t('compare_status_removed')+': '+binPairResult.stringsRemovedTotal"></p>
+            <pre class="code" style="max-height:30vh" x-show="binPairResult.stringsAdded.length" x-text="binPairResult.stringsAdded.map(s=>'+ '+s).join('\n')"></pre>
+            <pre class="code" style="max-height:30vh" x-show="binPairResult.stringsRemoved.length" x-text="binPairResult.stringsRemoved.map(s=>'- '+s).join('\n')"></pre>
+
+            <h3 style="margin-top:18px" x-text="t('compare_sensitive')"></h3>
+            <template x-if="!binPairResult.sensitiveAdded.length && !binPairResult.sensitiveRemoved.length">
+              <div class="empty" x-text="t('compare_none')"></div>
+            </template>
+            <pre class="code" style="max-height:30vh" x-show="binPairResult.sensitiveAdded.length" x-text="binPairResult.sensitiveAdded.map(s=>'+ '+s).join('\n')"></pre>
+            <pre class="code" style="max-height:30vh" x-show="binPairResult.sensitiveRemoved.length" x-text="binPairResult.sensitiveRemoved.map(s=>'- '+s).join('\n')"></pre>
+          </div>
+        </template>
+
         <template x-if="comparing">
           <div class="loadingBox">
             <div style="width:280px">
@@ -1430,7 +1477,7 @@
                           <td><span class="chip" :class="{added:'ok', removed:'bad', modified:'warn'}[x.status]" x-text="t('fn_'+x.status)"></span></td>
                           <td x-text="(x.sizeA??'—')+' → '+(x.sizeB??'—')"></td>
                           <td x-text="(x.callsA??'—')+' → '+(x.callsB??'—')"></td>
-                          <td><button type="button" class="ghost sm" :title="t('bindiff_hint')" @click="openBinDiff(x)" x-text="t('bindiff_btn')"></button></td>
+                          <td><button type="button" class="ghost sm" :title="t('bindiff_hint')" @click="openBinDiff(x.pathA, x.pathB, compareA, compareB, shortPath(x.path))" x-text="t('bindiff_btn')"></button></td>
                         </tr>
                       </template>
                     </tbody>
@@ -3194,6 +3241,12 @@ const I18N = {
   compare_pick_a:       { en: "Baseline scan (A)…",                  zh: "选择基准扫描(A)…" },
   compare_pick_b:       { en: "New scan (B)…",                       zh: "选择新扫描(B)…" },
   btn_run_compare:      { en: "Compare",                             zh: "开始对比" },
+  binary_pair_h:        { en: "Compare two binaries directly",       zh: "直接对比两个二进制" },
+  binary_pair_hint:     { en: "No scan job needed — enter two binary paths on the server's disk to diff file info, strings, and (on demand) a BinDiff structural match.",
+                          zh: "不需要先跑扫描——直接输入服务器磁盘上的两个二进制路径,对比文件信息、字符串,并可按需跑 BinDiff 结构化匹配。" },
+  binary_pair_path_a:   { en: "Path to binary A",                    zh: "二进制 A 的路径" },
+  binary_pair_path_b:   { en: "Path to binary B",                    zh: "二进制 B 的路径" },
+  binary_pair_identical:{ en: "Identical (by MD5)",                  zh: "是否相同(按 MD5)" },
   comparing:            { en: "Loading both reports…",               zh: "正在加载两份报告…" },
   compare_added:        { en: "New findings (in B, not in A)",       zh: "新增发现(B 有、A 没有)" },
   compare_removed:      { en: "Fixed / removed findings (in A, not in B)",
@@ -3853,6 +3906,7 @@ function app() {
     compareMode: false, compareA: "", compareB: "", compareResult: null, comparing: false, compareProgress: 0,
     functionDiffChartUrl: null,
     binDiffModal: false, binDiffLoading: false, binDiffError: "", binDiffResult: null, binDiffPath: "",
+    binPairPathA: "", binPairPathB: "", binPairComparing: false, binPairError: "", binPairResult: null,
     archChartUrl: null, archChartCounts: {}, archChartFetching: false, archChartLastFetch: 0,
     // Same 12-color set as ifda/report/piechart.py's _PALETTE, so the live
     // client-side SVG animation and the CUDA/CPU-rendered PNG next to it
@@ -5283,16 +5337,22 @@ function app() {
     // matches by name and so misses a renamed function or a stripped
     // binary's functions entirely. Deliberately on-demand per binary (not
     // part of runCompare) since one BinDiff pass can take minutes.
-    async openBinDiff(row) {
+    // jobA/jobB are explicit params rather than read from this.compareA/
+    // compareB directly: the standalone "compare two binaries" panel below
+    // calls this with jobA/jobB empty (no scan job on either side), and
+    // falling back to whatever compareA/compareB happen to be left over
+    // from an unrelated job-vs-job compare would silently validate the
+    // wrong jobs (see getBinaryDiff's now-optional job_a/job_b).
+    async openBinDiff(pathA, pathB, jobA, jobB, displayLabel) {
       this.binDiffModal = true;
       this.binDiffLoading = true;
       this.binDiffError = "";
       this.binDiffResult = null;
-      this.binDiffPath = row.path;
+      this.binDiffPath = displayLabel;
       try {
         const r = await this.apiFetch('/api/compare/binary-diff', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({job_a: this.compareA, job_b: this.compareB, path_a: row.pathA, path_b: row.pathB}),
+          body: JSON.stringify({job_a: jobA || "", job_b: jobB || "", path_a: pathA, path_b: pathB}),
         });
         const body = await r.json();
         if (!r.ok) { this.binDiffError = body.error || ('HTTP '+r.status); return; }
@@ -5308,6 +5368,35 @@ function app() {
       this.binDiffModal = false;
       this.binDiffResult = null;
       this.binDiffError = "";
+    },
+    // compare-scan's other compare mode: two arbitrary binary paths on
+    // disk, no scan job on either side (service/binarycompare.go's
+    // compareBinaries, POST /api/compare/binary-pair) -- file size/hash
+    // plus a string diff, computed straight from the two files rather than
+    // from a job's already-stored report. The "BinDiff" button on the
+    // result reuses openBinDiff with jobA/jobB left empty, the same
+    // standalone path getBinaryDiff already supports for this caller.
+    async runBinaryPairCompare() {
+      if (!this.binPairPathA || !this.binPairPathB) return;
+      this.binPairComparing = true;
+      this.binPairError = "";
+      this.binPairResult = null;
+      try {
+        const r = await this.apiFetch('/api/compare/binary-pair', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            path_a: this.binPairPathA, path_b: this.binPairPathB,
+            sensitive_keywords: this.sensitiveKeywords,
+          }),
+        });
+        const body = await r.json();
+        if (!r.ok) { this.binPairError = body.error || ('HTTP '+r.status); return; }
+        this.binPairResult = body;
+      } catch (e) {
+        this.binPairError = String(e);
+      } finally {
+        this.binPairComparing = false;
+      }
     },
     toggleDeleteSelect(id) {
       const i = this.deleteSelected.indexOf(id);

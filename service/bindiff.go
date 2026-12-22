@@ -26,6 +26,14 @@ import (
 // against every binary pair in a full compare would make an ordinary
 // compare-scan unusably slow. The browser calls this only for the one
 // binary a person picked to look at closer.
+//
+// job_a/job_b are optional: compareBinaries (binarycompare.go) reuses this
+// same endpoint for its "BinDiff" deep-dive button, where there is no scan
+// job on either side at all, just two paths a person typed in -- so when
+// both are empty this skips the completed-job check entirely and goes
+// straight to the two paths. Providing only one of the two is rejected
+// rather than silently treated as "no job", since that's more likely a
+// caller bug than an intentional mixed case.
 func (a *API) getBinaryDiff(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		JobA  string `json:"job_a"`
@@ -37,30 +45,40 @@ func (a *API) getBinaryDiff(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
-	if req.JobA == "" || req.JobB == "" || req.PathA == "" || req.PathB == "" {
-		writeErr(w, http.StatusBadRequest, "job_a, job_b, path_a and path_b are all required")
+	if req.PathA == "" || req.PathB == "" {
+		writeErr(w, http.StatusBadRequest, "path_a and path_b are required")
 		return
 	}
-	jobA, ok := a.store.Get(req.JobA)
-	if !ok {
-		writeErr(w, http.StatusNotFound, "job_a not found")
+	if (req.JobA == "") != (req.JobB == "") {
+		writeErr(w, http.StatusBadRequest, "job_a and job_b must be both set or both empty")
 		return
 	}
-	jobB, ok := a.store.Get(req.JobB)
-	if !ok {
-		writeErr(w, http.StatusNotFound, "job_b not found")
-		return
+	if req.JobA != "" {
+		jobA, ok := a.store.Get(req.JobA)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "job_a not found")
+			return
+		}
+		jobB, ok := a.store.Get(req.JobB)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "job_b not found")
+			return
+		}
+		if jobA.Status != StatusCompleted || jobB.Status != StatusCompleted {
+			writeErr(w, http.StatusConflict, "both jobs must be completed")
+			return
+		}
 	}
-	if jobA.Status != StatusCompleted || jobB.Status != StatusCompleted {
-		writeErr(w, http.StatusConflict, "both jobs must be completed")
-		return
+	notFoundHint := ""
+	if req.JobA != "" {
+		notFoundHint = " (the job's extracted tree may have been cleaned up)"
 	}
 	if _, err := os.Stat(req.PathA); err != nil {
-		writeErr(w, http.StatusGone, "path_a is no longer on disk (job_a's extracted tree may have been cleaned up): "+req.PathA)
+		writeErr(w, http.StatusGone, "path_a is not on disk"+notFoundHint+": "+req.PathA)
 		return
 	}
 	if _, err := os.Stat(req.PathB); err != nil {
-		writeErr(w, http.StatusGone, "path_b is no longer on disk (job_b's extracted tree may have been cleaned up): "+req.PathB)
+		writeErr(w, http.StatusGone, "path_b is not on disk"+notFoundHint+": "+req.PathB)
 		return
 	}
 

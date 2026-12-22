@@ -5,6 +5,7 @@
     ifda extract <image> --out <dir>
     ifda triage <triage.json> <finding_id> <state>
     ifda bindiff <binary_a> <binary_b> [--json out.json]
+    ifda binary-compare <path_a> <path_b>
 """
 
 from __future__ import annotations
@@ -150,6 +151,49 @@ def _cmd_bindiff(args) -> int:
     return 0 if result.get("available") else 1
 
 
+def _cmd_binary_compare(args) -> int:
+    """Compare-scan's other "deep dive" entry point: unlike getBinaryDiff
+    (which needs two *completed scan jobs* to validate against before it
+    will shell out to `ifda bindiff`), this is for a person who just has
+    two binary paths on disk and wants file info + a string diff without
+    ever having run analyze() on either one. Reuses the same ELF-loader
+    helpers analyze() itself uses (ifda/loader/elf.py's file_hashes/
+    extract_strings) rather than re-deriving hashes or string extraction,
+    but deliberately stops there -- added/removed-string diffing and
+    sensitive-keyword matching are the Go service's job (reportdb.go's
+    CompareJobs already does both, keyed off a client-supplied keyword
+    list; duplicating that here in Python would be two copies to keep in
+    sync). Structural BinDiff matching, if the caller wants it, is a
+    separate on-demand step through the existing /api/compare/binary-diff
+    endpoint (service/bindiff.go) -- one BinDiff pass is a Ghidra analysis
+    plus two BinExport exports plus the diff itself, which can take
+    minutes, so it stays a deliberate second click rather than bundled
+    into this fast path."""
+    import os
+    from .loader.elf import file_hashes, extract_strings
+
+    def file_info(path: str):
+        if not os.path.isfile(path):
+            return None
+        sha256, md5 = file_hashes(path)
+        with open(path, "rb") as fh:
+            data = fh.read()
+        return {
+            "path": path, "size": os.path.getsize(path),
+            "sha256": sha256, "md5": md5,
+            "strings": extract_strings(data),
+        }
+
+    a = file_info(args.path_a)
+    b = file_info(args.path_b)
+    if a is None or b is None:
+        missing = args.path_a if a is None else args.path_b
+        print(json.dumps({"error": f"not a file: {missing}"}))
+        return 1
+    print(json.dumps({"fileA": a, "fileB": b}))
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="ifda", description="Firmware RE + vuln analysis core")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -203,6 +247,11 @@ def main(argv=None) -> int:
     bd.add_argument("binary_b")
     bd.add_argument("--json", help="write result JSON to this path (default: stdout)")
     bd.set_defaults(func=_cmd_bindiff)
+
+    bc = sub.add_parser("binary-compare", help="file info + extracted strings for two arbitrary binaries (no scan job needed)")
+    bc.add_argument("path_a")
+    bc.add_argument("path_b")
+    bc.set_defaults(func=_cmd_binary_compare)
 
     args = p.parse_args(argv)
     return args.func(args)
