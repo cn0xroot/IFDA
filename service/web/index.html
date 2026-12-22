@@ -522,14 +522,25 @@
                            font-size:14px; line-height:1; padding:2px 4px; }
   .depgraph-search-clear:hover { color:var(--fg); background:none; }
   .depgraph-search-results { max-height:160px; overflow-y:auto; margin-bottom:4px; }
-  .depgraph-search-result { display:flex; align-items:center; gap:6px; padding:3px 2px; cursor:pointer;
+  .depgraph-search-result { display:flex; align-items:flex-start; gap:6px; padding:3px 2px; cursor:pointer;
                             border-radius:var(--r1); }
   .depgraph-search-result:hover { background:var(--panel2); }
+  .depgraph-search-result .depgraph-dot { margin-top:3px; }
+  .depgraph-search-result-text { min-width:0; flex:1; }
+  .depgraph-search-result-label { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .depgraph-search-result-path { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+                                 color:var(--dim); font-size:10px; font-family:var(--mono,monospace);
+                                 /* Truncate from the left (ellipsis at the start, not the end): the
+                                    tail of the path -- the actual subdirectory a file lives in -- is
+                                    what distinguishes it, while the long common root every node in a
+                                    firmware image shares is not worth the space. */
+                                 direction:rtl; text-align:left; unicode-bidi:plain-text; }
   .depgraph-search-empty { color:var(--dim); font-size:11px; margin-bottom:4px; }
   .depgraph-legend-divider { border-top:1px solid var(--line); margin:6px 0; }
   .depgraph-hint { position:absolute; bottom:8px; right:12px; font-size:11px; color:var(--dim);
                    pointer-events:none; }
-  .depgraph-detail { position:absolute; top:10px; right:12px; max-width:320px;
+  .depgraph-detail { position:absolute; top:10px; right:12px; max-width:320px; max-height:calc(100% - 20px);
+                     overflow-y:auto;
                      background:color-mix(in srgb, var(--panel) 92%, transparent);
                      border:1px solid var(--line); border-radius:var(--r2); padding:10px 12px; font-size:12px; }
   .depgraph-detail-close { position:absolute; top:4px; right:8px; background:none; color:var(--muted);
@@ -538,6 +549,9 @@
   .depgraph-detail-label { font-weight:700; padding-right:18px; word-break:break-all; }
   .depgraph-detail-kind { color:var(--muted); margin-top:2px; }
   .depgraph-detail-path { color:var(--dim); margin-top:6px; word-break:break-all; font-family:var(--mono,monospace); font-size:11px; }
+  .depgraph-detail-groups { margin-top:8px; border-top:1px solid var(--line); padding-top:6px; }
+  .depgraph-detail-group { margin-top:6px; }
+  .depgraph-detail-group-title { color:var(--muted); font-size:11px; font-weight:600; margin-bottom:2px; }
   .depgraph-detail-degree { color:var(--muted); margin-top:6px; }
 
   .empty { color:var(--muted); text-align:center; margin-top:64px; }
@@ -2375,9 +2389,12 @@
                 </div>
                 <div class="depgraph-search-results" x-show="depGraphSearchMatches.length">
                   <template x-for="m in depGraphSearchMatches" :key="m.id">
-                    <div class="depgraph-search-result" @click="depGraphFocusNode(m)">
+                    <div class="depgraph-search-result" @click="depGraphFocusNode(m)" :title="m.path">
                       <span class="depgraph-dot" :style="'background:'+depGraphKindColor(m.kind)"></span>
-                      <span x-text="m.label"></span>
+                      <span class="depgraph-search-result-text">
+                        <span class="depgraph-search-result-label" x-text="m.label"></span>
+                        <span class="depgraph-search-result-path" x-show="m.path" x-text="m.path"></span>
+                      </span>
                     </div>
                   </template>
                 </div>
@@ -2402,7 +2419,7 @@
                    clicking empty canvas background (see onDown's else
                    branch, which calls onHoverChange(null)). -->
               <div class="depgraph-detail" x-show="depGraphSelected">
-                <button class="depgraph-detail-close" @click="depGraphSelected=null">&times;</button>
+                <button class="depgraph-detail-close" @click="depGraphSelected=null; depGraphFocusNeighbors=[]">&times;</button>
                 <template x-if="depGraphSelected">
                   <div>
                     <div class="depgraph-detail-label" x-text="depGraphSelected.label"></div>
@@ -2410,6 +2427,30 @@
                     <div class="depgraph-detail-path" x-show="depGraphSelected.path" x-text="depGraphSelected.path"></div>
                     <div class="depgraph-detail-degree" x-show="depGraphSelected.kind!=='root'"
                          x-text="t('depgraph_detail_links')+': '+(depGraphSelected.degree||0)"></div>
+                  </div>
+                </template>
+                <!-- Listed as text, not just drawn on the canvas: a focused
+                     hub can have dozens of neighbors, far more than the
+                     collision-avoidance pass (search() / focus() above) can
+                     fit as on-canvas labels, so this is the only place every
+                     one of them -- and its actual path in the firmware --
+                     is guaranteed to be readable. -->
+                <template x-if="depGraphFocusNeighbors.length">
+                  <div class="depgraph-detail-groups">
+                    <template x-for="grp in depGraphFocusGroups()" :key="grp.key">
+                      <div class="depgraph-detail-group">
+                        <div class="depgraph-detail-group-title" x-text="t(grp.titleKey)+' ('+grp.items.length+')'"></div>
+                        <template x-for="n in grp.items" :key="n.id">
+                          <div class="depgraph-search-result" :title="n.path" @click="depGraphFocusNode(n)">
+                            <span class="depgraph-dot" :style="'background:'+depGraphKindColor(n.kind)"></span>
+                            <span class="depgraph-search-result-text">
+                              <span class="depgraph-search-result-label" x-text="n.label"></span>
+                              <span class="depgraph-search-result-path" x-show="n.path" x-text="n.path"></span>
+                            </span>
+                          </div>
+                        </template>
+                      </div>
+                    </template>
                   </div>
                 </template>
               </div>
@@ -2695,6 +2736,12 @@ const I18N = {
   depgraph_detail_links: { en: "Connections",                          zh: "连接数" },
   depgraph_search_placeholder: { en: "Find a binary or library…",      zh: "查找二进制或库文件…" },
   depgraph_search_none:  { en: "No match",                             zh: "无匹配结果" },
+  depgraph_group_needs:        { en: "Depends on",                     zh: "依赖于" },
+  depgraph_group_neededby:     { en: "Depended on by",                 zh: "被依赖" },
+  depgraph_group_reads:        { en: "Reads (config)",                 zh: "读取配置" },
+  depgraph_group_readby:       { en: "Read by",                        zh: "被谁引用" },
+  depgraph_group_contains:     { en: "Contains",                       zh: "包含" },
+  depgraph_group_containedin:  { en: "Located in",                     zh: "所在目录" },
   tab_ai:                { en: "AI Analysis",                          zh: "AI分析" },
   ai_tab_hint:           { en: "AI-assisted triage over this job's findings — pick a configured provider and run an on-demand analysis. The AI only ever reads findings already computed by the scan; it does not re-scan the firmware.",
                            zh: "基于本次扫描结果的 AI 辅助分析——选择一个已配置的 AI 服务商，按需触发分析。AI 只读取扫描已产出的 findings，不会重新扫描固件。" },
@@ -3312,24 +3359,42 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
     // neighborhood -- the whole point being to find one thing in a graph
     // with hundreds of candidates, not to keep browsing the rest of it.
     // Pass a falsy id to clear the focus and return to the full graph.
+    //
+    // Returns the self node plus every neighbor's own label/path/kind and
+    // which edge connects it (and in which direction) -- the canvas labels
+    // a dense neighborhood like this get are capped by the collision-avoidance
+    // pass above, so the caller renders the complete list as text alongside
+    // the graph instead of relying on what fit on the nodes themselves.
     focus(nodeId) {
       if (!nodeId) {
         focusedIdx = -1; focusedSet = null;
         fitToView();
         draw();
-        return;
+        return null;
       }
       const idx = nodes.findIndex(n => n.id === nodeId);
-      if (idx < 0) return;
+      if (idx < 0) return null;
       focusedIdx = idx;
       const set = new Set([idx]);
-      for (let i = 0; i < edges.length; i++) {
-        if (edges[i].s === idx) set.add(edges[i].t);
-        else if (edges[i].t === idx) set.add(edges[i].s);
+      const neighbors = [];
+      for (const e of edges) {
+        let otherIdx = -1, outward = false;
+        if (e.s === idx) { otherIdx = e.t; outward = true; }
+        else if (e.t === idx) { otherIdx = e.s; outward = false; }
+        else continue;
+        set.add(otherIdx);
+        const other = nodes[otherIdx];
+        neighbors.push({ id: other.id, label: other.label, kind: other.kind, path: other.path || "",
+                          edgeKind: e.kind, outward });
       }
       focusedSet = set;
       fitToIndices(set, 0.6);
       draw();
+      const self = nodes[idx];
+      return {
+        self: { id: self.id, label: self.label, kind: self.kind, path: self.path || "", degree: self.degree || 0 },
+        neighbors,
+      };
     },
     destroy() {
       destroyed = true;
@@ -3400,7 +3465,7 @@ function app() {
     depGraph: null, depGraphLoading: false, depGraphError: "", depGraphLoadedFor: "",
     depGraphVisible: Object.fromEntries(DEPGRAPH_KINDS.map(k => [k.kind, true])),
     depGraphKindCounts: {}, depGraphSelected: null,
-    depGraphSearchQuery: "", depGraphSearchMatches: [], depGraphFocusedLabel: "",
+    depGraphSearchQuery: "", depGraphSearchMatches: [], depGraphFocusedLabel: "", depGraphFocusNeighbors: [],
     // Files tab content preview (config files, shell scripts, ... -- not
     // binaries/symlinks): fetched on demand and cached per path so toggling
     // the same row open/closed doesn't re-fetch.
@@ -3902,7 +3967,9 @@ function app() {
         const canvas = this.$refs.depGraphCanvas;
         if (canvas && this.depGraph.nodes.length) {
           this.depGraphSelected = null;
-          _depGraphSim = createDepGraphSim(canvas, this.depGraph, (node) => { this.depGraphSelected = node; });
+          _depGraphSim = createDepGraphSim(canvas, this.depGraph, (node) => {
+            this.depGraphSelected = node; this.depGraphFocusNeighbors = [];
+          });
           this.depGraphKindCounts = _depGraphSim.counts();
           for (const k of Object.keys(this.depGraphVisible)) {
             if (!this.depGraphVisible[k]) _depGraphSim.setVisible(k, false);
@@ -3930,15 +3997,37 @@ function app() {
       this.depGraphSearchMatches = _depGraphSim ? _depGraphSim.search(this.depGraphSearchQuery) : [];
     },
     depGraphFocusNode(match) {
-      if (_depGraphSim) _depGraphSim.focus(match.id);
+      const result = _depGraphSim ? _depGraphSim.focus(match.id) : null;
       this.depGraphSearchQuery = match.label;
       this.depGraphFocusedLabel = match.label;
       this.depGraphSearchMatches = [];
-      this.depGraphSelected = null;
+      this.depGraphSelected = result ? result.self : null;
+      this.depGraphFocusNeighbors = result ? result.neighbors : [];
     },
     depGraphClearSearch() {
       this.depGraphSearchQuery = ""; this.depGraphSearchMatches = []; this.depGraphFocusedLabel = "";
+      this.depGraphSelected = null; this.depGraphFocusNeighbors = [];
       if (_depGraphSim) _depGraphSim.focus(null);
+    },
+    // Groups a focused node's neighbors the way a person actually reasons
+    // about dependencies -- what it needs, what needs it, what config it
+    // reads (or is read by), and where it sits in the directory tree --
+    // rather than as one flat, unlabeled list.
+    depGraphFocusGroups() {
+      const g = { needs: [], neededBy: [], reads: [], readBy: [], contains: [], containedIn: [] };
+      for (const n of this.depGraphFocusNeighbors) {
+        if (n.edgeKind === "needs") (n.outward ? g.needs : g.neededBy).push(n);
+        else if (n.edgeKind === "reads") (n.outward ? g.reads : g.readBy).push(n);
+        else if (n.edgeKind === "contains") (n.outward ? g.contains : g.containedIn).push(n);
+      }
+      return [
+        { key: "needs", titleKey: "depgraph_group_needs", items: g.needs },
+        { key: "neededBy", titleKey: "depgraph_group_neededby", items: g.neededBy },
+        { key: "reads", titleKey: "depgraph_group_reads", items: g.reads },
+        { key: "readBy", titleKey: "depgraph_group_readby", items: g.readBy },
+        { key: "contains", titleKey: "depgraph_group_contains", items: g.contains },
+        { key: "containedIn", titleKey: "depgraph_group_containedin", items: g.containedIn },
+      ].filter(grp => grp.items.length);
     },
     // Preview only makes sense for text-ish, non-ELF files -- every
     // non-binary, non-symlink kind (config/script/other), which is exactly
