@@ -214,6 +214,62 @@ still runs but CVE correlation falls back to the small curated
 `data/vuln_db.json` and the report carries a visible warning about the missing
 dependency (NFR-USE-1 — one missing piece degrades, it doesn't crash the job).
 
+### cve-bin-tool parallel sharding
+
+`cve-bin-tool`'s own scan loop is single-threaded — it runs its 350+ component
+checkers against every file in the target tree in one plain `for` loop, no
+matter how many cores the host has. On a firmware image with thousands of
+binaries (not unusual — a real car infotainment image can carry 3000+) that
+loop is the single largest cost in the whole `analyze()` call. Since
+cve-bin-tool exposes no thread/process option to fix this from the outside,
+`ifda/vuln/cve_bin_tool.py` works around it by **sharding the input**: instead
+of one `cve-bin-tool` invocation over the whole tree, it runs one independent,
+unmodified invocation per top-level subdirectory, in parallel (capped at 8
+concurrent subprocesses regardless of core count — each one opens its own
+handle onto the multi-GB local CVE database, so going wider than that buys no
+further speedup once the per-file checker loop itself stops being the limit).
+Shards never overlap and cve-bin-tool identifies component versions per file
+with no cross-file state, so this only changes wall-clock time — the actual
+findings/components reported are identical with or without sharding (verified
+on real firmware: 1,650 findings either way on a ~3,500-binary image, same
+multiset of product/version/CVE/location tuples).
+
+This is **on by default**. Set `IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1` to turn
+it off and fall back to a single subprocess over the whole tree:
+
+```bash
+export IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1
+python3 -m ifda.cli analyze /path/to/extracted_rootfs --json report.json
+```
+
+**When to leave it on (the common case)**: any firmware tree whose binaries
+are distributed across several top-level subdirectories reasonably evenly —
+`usr`, `lib`, `bin`, `etc`, `opt`, and so on each holding a meaningful share.
+Measured on one such subtree (367 binaries across 8 subdirectories): 156s →
+44s, a ~3.5x speedup, for identical results.
+
+**When to turn it off**: a firmware tree whose *root* directory directly
+holds one or more large standalone archive files that aren't inside any
+top-level subdirectory — some vendor firmware images package optional/large
+components this way (a separately-mountable squashfs blob dropped next to
+the regular directory tree, meant to be loop-mounted at boot rather than
+merged into the main rootfs image). Sharding puts every such root-level file
+into a single "root's own direct files" shard alongside the others, but
+cve-bin-tool's own archive extraction still unpacks and deep-scans each one
+there — a cost the sharding split has no visibility into, since it only
+looks at top-level *subdirectory* names, not file sizes or archive
+internals. That one shard can then become a new bottleneck big enough to
+erase the speedup sharding was supposed to provide, or even make the whole
+scan slower than not sharding at all: measured on a real ~3,500-binary
+firmware image whose root directory carried several such archives (one
+alone was a 162MB squashfs blob), sharding made the full scan ~8% *slower*
+(1041s → 1124s) than turning it off, despite the same image's `usr` subtree
+in isolation sharding 3.5x faster. If you don't know whether your targets
+look like this, the only reliable way to tell is to try both and compare —
+there's no cheap signal available upfront (total tree size and binary count
+don't distinguish "many evenly-spread binaries" from "one huge archive plus
+a few binaries").
+
 ## Usage
 
 There are two ways to run ifda: the **CLI** (single run, scriptable) and the

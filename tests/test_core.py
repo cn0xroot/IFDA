@@ -1289,6 +1289,30 @@ def test_cve_bin_tool_scan_parses_entries(monkeypatch):
     assert names == {("wget", "1.20.3"), ("openssl", "1.0.1f")}
 
 
+def test_cve_bin_tool_sharding_disable_switch(tmp_path, monkeypatch):
+    """IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1 must skip the top-level-subdirectory
+    split entirely and go straight to one _run_one call over the whole tree —
+    the escape hatch for a firmware tree where sharding measurably regresses
+    (see README.md: a root directory holding large standalone archive files
+    that all land in one shard and get deep-scanned there)."""
+    import ifda.vuln.cve_bin_tool as cbt
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()  # 2+ top-level subdirs, so sharding would normally kick in
+
+    calls = []
+    monkeypatch.setattr(cbt, "_run_one", lambda target, timeout, exclude=None: calls.append((target, exclude)) or [])
+
+    monkeypatch.setenv("IFDA_DISABLE_CVE_BIN_TOOL_SHARDING", "1")
+    cbt._run(str(tmp_path), 60)
+    assert calls == [(str(tmp_path), None)]  # single call, whole tree, no exclude -- no sharding happened
+
+    calls.clear()
+    monkeypatch.delenv("IFDA_DISABLE_CVE_BIN_TOOL_SHARDING")
+    cbt._run(str(tmp_path), 60)
+    assert len(calls) == 2  # back to one call per top-level subdir
+
+
 def test_iter_binaries_skips_special_files(tmp_path, monkeypatch):
     """Real firmware trees carry device nodes (e.g. dev/console), FIFOs, and
     sockets. is_elf() opens+reads its argument unconditionally; opening a
