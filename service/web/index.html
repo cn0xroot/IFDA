@@ -645,6 +645,14 @@
                overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .aiForm { display:flex; flex-direction:column; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
   .aiForm .row { display:flex; gap:8px; }
+  .mcpSection { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:6px; }
+  .mcpSection .row { display:flex; gap:8px; }
+  .mcpUrlRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .mcpUrlRow code { font-size:11.5px; background:var(--bg); border:1px solid var(--line); border-radius:6px;
+                     padding:3px 7px; word-break:break-all; }
+  .mcpNewTokenBox { margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
+  .mcpConfigSnippet { font-size:11px; font-family:ui-monospace,Menlo,monospace; white-space:pre-wrap; word-break:break-all;
+                       background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; margin:8px 0; }
   /* Activity log for the model's tool calls -- deliberately quiet, it's
      process detail, not the analysis itself. */
   .aiToolLog { background:var(--panel); border:1px solid var(--line); border-radius:8px;
@@ -820,6 +828,51 @@
       <div class="row">
         <button @click="saveAIProvider()" :disabled="!aiForm.name || !aiForm.host || !aiForm.model" x-text="t('btn_save')"></button>
         <button class="ghost" @click="closeAIForm()" x-text="t('btn_cancel')"></button>
+      </div>
+    </div>
+
+    <div class="mcpSection">
+      <h2 x-text="t('mcp_title')"></h2>
+      <p class="tag" x-text="t('mcp_hint')"></p>
+
+      <div class="mcpUrlRow">
+        <span class="meta" style="margin:0" x-text="t('mcp_server_url_label') + ':'"></span>
+        <code class="mono" x-text="mcpServerURL()"></code>
+        <button class="ghost sm" @click="copyMCPText(mcpServerURL())" x-text="t('btn_copy')"></button>
+      </div>
+
+      <template x-if="!mcpTokens.length">
+        <div class="empty" x-text="t('mcp_no_tokens')"></div>
+      </template>
+      <template x-for="tk in mcpTokens" :key="tk.id">
+        <div class="aiProviderRow">
+          <div class="aiProviderMeta">
+            <div class="name">
+              <span x-text="tk.name"></span>
+              <span class="fr mono sev-crit" x-show="tk.revoked" x-text="t('mcp_revoked')"></span>
+            </div>
+            <div class="sub"
+                 x-text="t('mcp_created') + ' ' + new Date(tk.created_at).toLocaleString() + (tk.last_used_at ? (' · ' + t('mcp_last_used') + ' ' + new Date(tk.last_used_at).toLocaleString()) : '')"></div>
+          </div>
+          <button class="ghost sm" @click="revokeMCPToken(tk)" :disabled="tk.revoked" x-text="t('btn_revoke')"></button>
+        </div>
+      </template>
+
+      <div class="row" style="margin-top:12px">
+        <input type="text" x-model="mcpNewTokenName" :placeholder="t('mcp_token_name_placeholder')" style="flex:1">
+        <button class="ghost sm" @click="createMCPToken()" :disabled="!mcpNewTokenName.trim() || mcpCreatingToken"
+                x-text="t('btn_mcp_generate')"></button>
+      </div>
+
+      <div class="mcpNewTokenBox" x-show="mcpNewToken">
+        <p class="sev-crit" x-text="t('mcp_token_once_warning')"></p>
+        <div class="mcpUrlRow">
+          <code class="mono" x-text="mcpNewToken"></code>
+          <button class="ghost sm" @click="copyMCPText(mcpNewToken)" x-text="t('btn_copy')"></button>
+          <button class="ghost sm" @click="mcpNewToken=''" x-text="t('btn_close')"></button>
+        </div>
+        <pre class="mcpConfigSnippet" x-text="mcpConfigSnippet()"></pre>
+        <button class="ghost sm" @click="copyMCPText(mcpConfigSnippet())" x-text="t('btn_mcp_copy_config')"></button>
       </div>
     </div>
   </div>
@@ -2780,6 +2833,21 @@ const I18N = {
   ai_phase_connecting:  { en: "Contacting the AI provider…",             zh: "正在连接 AI 服务商…" },
   ai_phase_thinking:    { en: "Reading scan data and reasoning…",        zh: "正在查阅扫描数据并推理…" },
   ai_phase_writing:     { en: "Writing the analysis…",                   zh: "正在生成分析…" },
+  mcp_title:            { en: "MCP connection",                         zh: "MCP 连接" },
+  mcp_hint:             { en: "Let an MCP client (Claude Code, Claude Desktop, etc.) read this instance's scan data directly -- job lists, findings, the dependency graph -- without going through this UI. Meant for a trusted local/internal deployment: anyone holding a token can read every completed scan, including whatever secrets a scanned firmware happened to contain.",
+                           zh: "让 MCP 客户端(Claude Code、Claude Desktop 等)直接读取本实例的扫描数据——任务列表、发现、依赖关系图——无需经过这个界面。仅适用于可信的本机/内网部署:任何持有 Token 的人都能读取全部已完成扫描,包括固件里可能含有的任何敏感信息。" },
+  mcp_server_url_label: { en: "Server URL",                              zh: "服务器地址" },
+  mcp_no_tokens:        { en: "No tokens yet — generate one below.",     zh: "尚无 Token——请在下方生成。" },
+  mcp_created:          { en: "Created",                                 zh: "创建于" },
+  mcp_last_used:        { en: "last used",                               zh: "最近使用" },
+  mcp_revoked:          { en: "revoked",                                 zh: "已吊销" },
+  mcp_token_name_placeholder: { en: "Token name, e.g. \"My Claude Code\"", zh: "Token 名称,如\"我的 Claude Code\"" },
+  btn_mcp_generate:     { en: "Generate token",                          zh: "生成 Token" },
+  mcp_token_once_warning: { en: "Copy this now — it will not be shown again.", zh: "请立即复制——关闭后将无法再次查看。" },
+  btn_mcp_copy_config:  { en: "Copy client config",                      zh: "复制客户端配置" },
+  btn_copy:             { en: "Copy",                                    zh: "复制" },
+  btn_revoke:           { en: "Revoke",                                  zh: "吊销" },
+  mcp_confirm_revoke:   { en: "Revoke MCP token",                        zh: "确定吊销 MCP Token" },
   btn_edit:             { en: "Edit",                                   zh: "编辑" },
   btn_save:             { en: "Save",                                   zh: "保存" },
   btn_cancel:           { en: "Cancel",                                 zh: "取消" },
@@ -3492,6 +3560,7 @@ function app() {
     showSensitiveDict: false,
     showAISettings: false,
     aiProviders: [], aiSelectedProviderId: "", aiAnalysis: null, aiRunning: false, aiStreaming: false, aiError: "",
+    mcpTokens: [], mcpNewTokenName: "", mcpCreatingToken: false, mcpNewToken: "",
     aiFormOpen: false, aiForm: { id: "", name: "", host: "", api_key: "", model: "", kind: "openai", max_tokens: 8192 },
     aiFormModels: [], aiFormFetching: false, aiFormError: "",
     aiTesting: {}, aiTestResults: {}, aiPollTimer: null, aiToolActivity: [],
@@ -4431,8 +4500,54 @@ function app() {
       this.showAISettings = true;
       this.closeAIForm();
       this.loadAIProviders();
+      this.loadMCPTokens();
     },
     closeAISettings() { this.showAISettings = false; this.closeAIForm(); },
+    // MCP server token management (FR-MCP-UI): lets an external MCP client
+    // (Claude Code, Claude Desktop, ...) read this instance's scan data
+    // directly over POST /api/mcp, authenticated by a long-lived token
+    // that's independent of the browser login session -- see
+    // mcp_token.go/mcp_api.go on the server side.
+    async loadMCPTokens() {
+      try {
+        const r = await this.apiFetch("/api/mcp-tokens");
+        this.mcpTokens = r.ok ? await r.json() : [];
+      } catch (e) { this.mcpTokens = []; }
+    },
+    mcpServerURL() { return window.location.origin + "/api/mcp"; },
+    async createMCPToken() {
+      const name = this.mcpNewTokenName.trim();
+      if (!name) return;
+      this.mcpCreatingToken = true;
+      try {
+        const r = await this.apiFetch("/api/mcp-tokens", {method:"POST",
+          headers:{"Content-Type":"application/json"}, body: JSON.stringify({name})});
+        if (r.ok) {
+          const t = await r.json();
+          this.mcpNewToken = t.token; // shown exactly once -- the server never returns it again
+          this.mcpNewTokenName = "";
+          await this.loadMCPTokens();
+        }
+      } finally { this.mcpCreatingToken = false; }
+    },
+    async revokeMCPToken(tk) {
+      if (!confirm(`${this.t('mcp_confirm_revoke')} "${tk.name}"?`)) return;
+      const r = await this.apiFetch(`/api/mcp-tokens/${tk.id}`, {method:"DELETE"});
+      if (r.ok) await this.loadMCPTokens();
+    },
+    // A ready-to-paste MCP client config snippet (Claude Code/Desktop's
+    // Streamable HTTP server format) -- placeholder token until one has
+    // actually been generated this session, so the snippet is still useful
+    // to copy-and-fill-in even before clicking "Generate token".
+    mcpConfigSnippet() {
+      return JSON.stringify({
+        mcpServers: { ifda: { type: "http", url: this.mcpServerURL(),
+          headers: { Authorization: "Bearer " + (this.mcpNewToken || "<YOUR_TOKEN>") } } }
+      }, null, 2);
+    },
+    async copyMCPText(s) {
+      try { await navigator.clipboard.writeText(s); } catch (e) {}
+    },
     newAIProvider() {
       this.aiForm = { id: "", name: "", host: "", api_key: "", model: "", kind: "openai", max_tokens: 8192 };
       this.aiFormModels = []; this.aiFormError = ""; this.aiFormOpen = true;

@@ -174,6 +174,12 @@ type toolArgs struct {
 	FindingIDs        []string `json:"finding_ids"`
 	Path              string   `json:"path"`
 	Section           string   `json:"section"`
+	// JobID, NodeID and Status are only meaningful over MCP (mcp_tools.go):
+	// the built-in Agent Loop (ai_agent.go) already runs each tool call
+	// against one job bound by closure, so it never populates these.
+	JobID  string `json:"job_id"`
+	NodeID string `json:"node_id"`
+	Status string `json:"status"`
 }
 
 // executeAITool runs one model-requested tool against the scan data and
