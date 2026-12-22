@@ -335,12 +335,12 @@
      Purely visual (aria-hidden) -- the real progress data is the bars and
      the arch chart above/below it, this just gives the eye something alive
      to look at during a scan. */
-  .scanIllustration { display:block; width:100%; max-width:565px; height:90px; margin:14px auto 4px; color:var(--dim); }
+  .scanIllustration { display:block; width:100%; max-width:680px; height:90px; margin:14px auto 4px; color:var(--dim); }
   .hw-icon { color:var(--dim); }
   .scanLens { transform:translate(30px,45px); animation:lensSweep 4.5s ease-in-out infinite alternate; }
   @keyframes lensSweep {
     0%   { transform:translate(30px,45px); }
-    100% { transform:translate(535px,45px); }
+    100% { transform:translate(650px,45px); }
   }
   @media (prefers-reduced-motion: reduce) {
     .scanLens { animation:none; }
@@ -1441,7 +1441,7 @@
                x-text="t('stage_'+curStageProgress.stage)+': '+curStageProgress.done+'/'+curStageProgress.total"></p>
           </div>
         </template>
-        <svg class="scanIllustration" viewBox="0 0 565 90" aria-hidden="true">
+        <svg class="scanIllustration" viewBox="0 0 680 90" aria-hidden="true">
           <defs>
             <radialGradient id="waferGrad" cx="35%" cy="28%" r="80%">
               <stop offset="0%" stop-color="#e4eefc"/>
@@ -1472,6 +1472,11 @@
               <stop offset="0%" stop-color="#f2f4f7"/>
               <stop offset="55%" stop-color="#ced4dc"/>
               <stop offset="100%" stop-color="#9aa2ac"/>
+            </linearGradient>
+            <linearGradient id="evGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e2e6ec"/>
+              <stop offset="55%" stop-color="#b0b8c2"/>
+              <stop offset="100%" stop-color="#707a86"/>
             </linearGradient>
           </defs>
 
@@ -1546,6 +1551,29 @@
             <circle cx="35" cy="22" r="2.5" fill="#4fd1ff"/>
             <rect x="82" y="2" width="22" height="18" rx="7" fill="url(#robotGrad)" stroke="#5b6470" stroke-width="1.2"/>
             <circle cx="100" cy="11" r="2.2" fill="#141822"/>
+          </g>
+
+          <!-- electric vehicle: generic low, fastback-roofline sedan
+               silhouette with a sealed/grille-less nose (typical of an EV,
+               unlike an ICE car's front air intake) and a charge-bolt glyph
+               on the flank -- same non-branded, generic-silhouette intent
+               as the humanoid/quadruped robots above, not a depiction of
+               any specific vendor's model. -->
+          <g class="hw-icon" transform="translate(560,24)">
+            <path d="M4,34 C4,29 7,27 11,27 L16,27
+                     C18,16 29,5 46,3 L68,3
+                     C81,5 90,13 94,23 L100,25
+                     C107,26 111,29 111,33 L111,36 L4,36 Z"
+                  fill="url(#evGrad)" stroke="#4a515e" stroke-width="1.2"/>
+            <path d="M19,26 L28,11 Q46,5 60,6 L74,10 L83,23 Z" fill="#1c2c3d" opacity=".9"/>
+            <line x1="50" y1="7" x2="50" y2="25" stroke="#4a515e" stroke-width="1"/>
+            <circle cx="25" cy="36" r="8" fill="#20242b" stroke="#4a515e" stroke-width="1"/>
+            <circle cx="25" cy="36" r="3" fill="#8f97a1"/>
+            <circle cx="92" cy="36" r="8" fill="#20242b" stroke="#4a515e" stroke-width="1"/>
+            <circle cx="92" cy="36" r="3" fill="#8f97a1"/>
+            <rect x="1" y="29" width="4" height="3" rx="1" fill="#e7ebef"/>
+            <rect x="106" y="30" width="4" height="3" rx="1" fill="#c7cedb"/>
+            <path d="M58,15 L52,24 L57,24 L53,33 L63,22 L58,22 Z" fill="#4fd1ff"/>
           </g>
 
           <g class="scanLens">
