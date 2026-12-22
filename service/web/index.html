@@ -507,6 +507,20 @@
   .depgraph-wrap { position:relative; height:min(72vh,780px); min-height:420px;
                    border:1px solid var(--line); border-radius:var(--r3); overflow:hidden;
                    background:var(--surface); }
+  /* Call graph (per-binary, opened from the Binaries tab's Fns column) is a
+     modal overlay rather than its own tab -- it's scoped to one binary, not
+     a page-level view -- but reuses every .depgraph-* class below for the
+     canvas/legend/search/detail chrome, since the content is the same
+     force-graph shape either way. */
+  .callgraph-modal { position:fixed; inset:0; z-index:50; background:rgba(2,6,16,0.6);
+                      display:flex; align-items:center; justify-content:center; padding:24px; }
+  .callgraph-modal-panel { background:var(--panel); border:1px solid var(--line); border-radius:var(--r3);
+                            width:min(1100px,100%); height:min(82vh,860px); display:flex; flex-direction:column;
+                            padding:14px; }
+  .callgraph-modal-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .callgraph-modal-title { font-weight:600; font-size:13px; }
+  .callgraph-modal-path { color:var(--muted); font-size:12px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .callgraph-modal-body { position:relative; flex:1; min-height:0; }
   .depgraph-canvas { width:100%; height:100%; display:block; cursor:grab; }
   .depgraph-canvas:active { cursor:grabbing; }
   .depgraph-legend { position:absolute; top:10px; left:10px; background:color-mix(in srgb, var(--panel) 88%, transparent);
@@ -2053,7 +2067,11 @@
                     </td>
                     <td class="num"><a href="#" @click.prevent="tab='strings'; stringsBinary=b.path"
                            x-text="fmtNum((b.strings&&b.strings.length)||0)"></a></td>
-                    <td class="num" style="color:var(--muted)" x-text="fmtNum((b.functions&&b.functions.length)||0)"></td>
+                    <td class="num">
+                      <a href="#" x-show="b.functions&&b.functions.length" @click.prevent="openCallGraph(b.path)"
+                         x-text="fmtNum((b.functions&&b.functions.length)||0)"></a>
+                      <span x-show="!(b.functions&&b.functions.length)" style="color:var(--dim)">—</span>
+                    </td>
                     <td class="md5" :title="b.md5||''" x-text="b.md5||'—'"></td>
                   </tr>
                 </template>
@@ -2511,6 +2529,85 @@
           </div>
         </div>
 
+        <!-- FUNCTION CALL GRAPH (per-binary modal, opened from the Binaries
+             tab's Fns column -- not a tab of its own, see .callgraph-modal) -->
+        <div class="callgraph-modal" x-show="callGraphOpen" x-cloak @keydown.escape.window="closeCallGraph()">
+          <div class="callgraph-modal-panel" @click.outside="closeCallGraph()">
+            <div class="callgraph-modal-head">
+              <span class="callgraph-modal-title" x-text="t('callgraph_title')"></span>
+              <span class="callgraph-modal-path" :title="callGraphBinaryPath" x-text="callGraphBinaryPath"></span>
+              <button class="ghost sm" @click="closeCallGraph()" x-text="t('btn_close')"></button>
+            </div>
+            <p class="meta" x-show="callGraph && callGraph.truncated" x-text="t('callgraph_truncated')"></p>
+            <template x-if="callGraphLoading"><div class="empty" x-text="t('loading')"></div></template>
+            <template x-if="callGraphError"><div class="empty sev-crit" x-text="callGraphError"></div></template>
+            <template x-if="!callGraphLoading && !callGraphError && callGraph && !callGraph.nodes.length">
+              <div class="empty" x-text="t('callgraph_none')"></div>
+            </template>
+            <div class="callgraph-modal-body" x-show="!callGraphLoading && !callGraphError && callGraph && callGraph.nodes.length">
+              <div class="depgraph-wrap" style="height:100%">
+                <canvas class="depgraph-canvas" x-ref="callGraphCanvas"></canvas>
+                <div class="depgraph-legend">
+                  <div class="depgraph-search">
+                    <input type="text" x-model="callGraphSearchQuery" @input="callGraphOnSearchInput()"
+                           @keydown.escape.stop="callGraphClearSearch()" :placeholder="t('callgraph_search_placeholder')">
+                    <button class="depgraph-search-clear" x-show="callGraphSearchQuery || callGraphFocusedLabel"
+                            @click="callGraphClearSearch()">&times;</button>
+                  </div>
+                  <div class="depgraph-search-results" x-show="callGraphSearchMatches.length">
+                    <template x-for="m in callGraphSearchMatches" :key="m.id">
+                      <div class="depgraph-search-result" @click="callGraphFocusNode(m)">
+                        <span class="depgraph-dot" :style="'background:'+callGraphKindColor(m.kind)"></span>
+                        <span class="depgraph-search-result-text">
+                          <span class="depgraph-search-result-label" x-text="m.label"></span>
+                        </span>
+                      </div>
+                    </template>
+                  </div>
+                  <div class="depgraph-search-empty" x-show="callGraphSearchQuery && !callGraphSearchMatches.length && !callGraphFocusedLabel"
+                       x-text="t('depgraph_search_none')"></div>
+                  <div class="depgraph-legend-divider"></div>
+                  <template x-for="k in CALLGRAPH_KINDS" :key="k.kind">
+                    <div class="depgraph-legend-row" style="cursor:default">
+                      <span class="depgraph-dot" :style="'background:'+k.color"></span>
+                      <span x-text="t(k.labelKey)"></span>
+                      <span class="cnt" x-text="fmtNum(callGraphKindCounts[k.kind] || 0)"></span>
+                    </div>
+                  </template>
+                </div>
+                <div class="depgraph-hint" x-text="t('depgraph_controls')"></div>
+                <div class="depgraph-detail" x-show="callGraphSelected">
+                  <button class="depgraph-detail-close" @click="callGraphSelected=null; callGraphFocusNeighbors=[]">&times;</button>
+                  <template x-if="callGraphSelected">
+                    <div>
+                      <div class="depgraph-detail-label" x-text="callGraphSelected.label"></div>
+                      <div class="depgraph-detail-kind" x-text="t(CALLGRAPH_KINDS.find(k=>k.kind===callGraphSelected.kind)?.labelKey||'')"></div>
+                      <div class="depgraph-detail-degree" x-text="t('depgraph_detail_links')+': '+(callGraphSelected.degree||0)"></div>
+                    </div>
+                  </template>
+                  <template x-if="callGraphFocusNeighbors.length">
+                    <div class="depgraph-detail-groups">
+                      <template x-for="grp in callGraphFocusGroups()" :key="grp.key">
+                        <div class="depgraph-detail-group">
+                          <div class="depgraph-detail-group-title" x-text="t(grp.titleKey)+' ('+grp.items.length+')'"></div>
+                          <template x-for="n in grp.items" :key="n.id">
+                            <div class="depgraph-search-result" @click="callGraphFocusNode(n)">
+                              <span class="depgraph-dot" :style="'background:'+callGraphKindColor(n.kind)"></span>
+                              <span class="depgraph-search-result-text">
+                                <span class="depgraph-search-result-label" x-text="n.label"></span>
+                              </span>
+                            </div>
+                          </template>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- AI ANALYSIS -->
         <div x-show="tab==='ai'">
           <h3 style="margin-top:0" x-text="t('tab_ai')"></h3>
@@ -2795,6 +2892,15 @@ const I18N = {
   depgraph_group_readby:       { en: "Read by",                        zh: "被谁引用" },
   depgraph_group_contains:     { en: "Contains",                       zh: "包含" },
   depgraph_group_containedin:  { en: "Located in",                     zh: "所在目录" },
+  callgraph_title:       { en: "Call graph",                           zh: "调用图" },
+  callgraph_truncated:   { en: "This binary has more functions than shown -- the most-connected ones were kept.",
+                           zh: "该二进制的函数数量超过了显示上限,已保留连接最多的函数。" },
+  callgraph_none:        { en: "No disassembled functions for this binary.", zh: "该二进制没有可用的反汇编函数数据。" },
+  callgraph_search_placeholder: { en: "Find a function…",              zh: "查找函数…" },
+  callgraph_kind_function: { en: "Function",                          zh: "本地函数" },
+  callgraph_kind_imported: { en: "Imported/external call",            zh: "导入/外部调用" },
+  callgraph_group_calls:    { en: "Calls",                            zh: "调用" },
+  callgraph_group_calledby: { en: "Called by",                        zh: "被调用" },
   tab_ai:                { en: "AI Analysis",                          zh: "AI分析" },
   ai_tab_hint:           { en: "AI-assisted triage over this job's findings — pick a configured provider and run an on-demand analysis. The AI only ever reads findings already computed by the scan; it does not re-scan the firmware.",
                            zh: "基于本次扫描结果的 AI 辅助分析——选择一个已配置的 AI 服务商，按需触发分析。AI 只读取扫描已产出的 findings，不会重新扫描固件。" },
@@ -3053,8 +3159,15 @@ const DEPGRAPH_EDGE_COLOR = {
 const DEPGRAPH_SETTLE_STEPS = 220;
 const DEPGRAPH_STEPS_PER_FRAME = 3;
 
-function createDepGraphSim(canvas, graph, onHoverChange) {
-  const kindMeta = Object.fromEntries(DEPGRAPH_KINDS.map(k => [k.kind, k]));
+// Generic force-directed graph renderer: physics, pan/zoom, hover/drag,
+// collision-avoided label placement, ranked search and one-hop focus are all
+// graph-shape concerns, not specific to what the nodes/edges mean -- `cfg`
+// carries the only things that differ between call sites (kind palette,
+// edge colors, which kind if any is a pinned "root", which kinds always get
+// a label, and how a node's radius is derived). createDepGraphSim and
+// createCallGraphSim below are thin wrappers supplying that `cfg`.
+function createForceGraphSim(canvas, graph, onHoverChange, cfg) {
+  const kindMeta = Object.fromEntries(cfg.kinds.map(k => [k.kind, k]));
   const idIndex = new Map();
   const nodes = graph.nodes.map((n, i) => {
     idIndex.set(n.id, i);
@@ -3068,14 +3181,12 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
     edges.push({ s, t, kind: e.kind });
     nodes[s].degree++; nodes[t].degree++;
   }
-  const rootIdx = nodes.findIndex((n) => n.kind === "root");
+  const rootIdx = cfg.rootKind ? nodes.findIndex((n) => n.kind === cfg.rootKind) : -1;
   if (rootIdx >= 0) { nodes[rootIdx].x = 0; nodes[rootIdx].y = 0; }
 
   function radiusOf(n) {
-    const meta = kindMeta[n.kind] || kindMeta.config;
-    if (n.kind === "root") return meta.baseR;
-    if (n.kind === "dir") return meta.baseR + Math.sqrt(Math.max(n.bytes || 0, 0)) / 110;
-    return meta.baseR + Math.min(Math.sqrt(n.degree) * 2.4, 16);
+    const meta = kindMeta[n.kind] || kindMeta[cfg.defaultKindKey];
+    return cfg.radiusOf(n, meta);
   }
   for (const n of nodes) n.r = radiusOf(n);
 
@@ -3212,7 +3323,7 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
       if (!a.visible || !b.visible) continue;
       const inFocus = !focusedSet || (focusedSet.has(e.s) && focusedSet.has(e.t));
       const [ax, ay] = worldToScreen(a.x, a.y), [bx, by] = worldToScreen(b.x, b.y);
-      ctx.strokeStyle = DEPGRAPH_EDGE_COLOR[e.kind] || DEPGRAPH_EDGE_COLOR.contains;
+      ctx.strokeStyle = cfg.edgeColors[e.kind] || cfg.defaultEdgeColor;
       ctx.globalAlpha = inFocus ? 1 : 0.05;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     }
@@ -3228,7 +3339,7 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
       if (!n.visible) continue;
       const inFocus = !focusedSet || focusedSet.has(i);
       const [sx, sy] = worldToScreen(n.x, n.y);
-      const meta = kindMeta[n.kind] || kindMeta.config;
+      const meta = kindMeta[n.kind] || kindMeta[cfg.defaultKindKey];
       const rr = n.r * Math.max(view.scale, 0.35);
       ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 1.5), 0, Math.PI * 2);
       ctx.fillStyle = meta.color;
@@ -3245,7 +3356,7 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
       // A search's focusedSet is the exception: every node in a searched
       // node's immediate context gets a label, since the whole point is
       // identifying each of them, not just the hub-ish ones.
-      const showLabel = n.kind === "root" || n.kind === "dir" || n.degree >= 4 || i === hoverIdx ||
+      const showLabel = cfg.hubKinds.has(n.kind) || n.degree >= 4 || i === hoverIdx ||
                          (focusedSet && focusedSet.has(i));
       if (showLabel && inFocus && view.scale > 0.25) {
         labelCandidates.push({ i, n, sx, sy, rr });
@@ -3263,7 +3374,7 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
     // find a free spot is skipped outright -- a few missing labels read
     // better than a block of overlapping text.
     labelCandidates.sort((a, b) => {
-      const rank = c => (c.i === hoverIdx || c.i === focusedIdx) ? 0 : (c.n.kind === "root" || c.n.kind === "dir") ? 1 : 2;
+      const rank = c => (c.i === hoverIdx || c.i === focusedIdx) ? 0 : cfg.hubKinds.has(c.n.kind) ? 1 : 2;
       const ra = rank(a), rb = rank(b);
       if (ra !== rb) return ra - rb;
       return (b.n.degree || 0) - (a.n.degree || 0);
@@ -3335,7 +3446,7 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
     if (dragNode !== null) {
       const [wx, wy] = screenToWorld(sx, sy);
       const n = nodes[dragNode];
-      if (n.kind !== "root") { n.x = wx; n.y = wy; }
+      if (!cfg.rootKind || n.kind !== cfg.rootKind) { n.x = wx; n.y = wy; }
       resettle(30);
       return;
     }
@@ -3403,7 +3514,7 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
       const byLabel = [];
       const byPath = [];
       for (const n of nodes) {
-        if (n.kind === "root") continue;
+        if (cfg.rootKind && n.kind === cfg.rootKind) continue;
         if (n.label.toLowerCase().includes(q)) byLabel.push(n);
         else if (n.path && n.path.toLowerCase().includes(q)) byPath.push(n);
       }
@@ -3476,12 +3587,61 @@ function createDepGraphSim(canvas, graph, onHoverChange) {
   };
 }
 
+function createDepGraphSim(canvas, graph, onHoverChange) {
+  return createForceGraphSim(canvas, graph, onHoverChange, {
+    kinds: DEPGRAPH_KINDS,
+    defaultKindKey: "config",
+    edgeColors: DEPGRAPH_EDGE_COLOR,
+    defaultEdgeColor: DEPGRAPH_EDGE_COLOR.contains,
+    rootKind: "root",
+    hubKinds: new Set(["root", "dir"]),
+    radiusOf(n, meta) {
+      if (n.kind === "root") return meta.baseR;
+      if (n.kind === "dir") return meta.baseR + Math.sqrt(Math.max(n.bytes || 0, 0)) / 110;
+      return meta.baseR + Math.min(Math.sqrt(n.degree) * 2.4, 16);
+    },
+  });
+}
+
+// Function-level call graph (FR-RE-3, binary detail "调用图" button):
+// ifda/re/disasm.py already builds this per-ELF (Function.calls/
+// callees_imported, capped at 4000 functions) and it rides along in the
+// binary's own report blob -- see service/callgraph.go's buildCallGraph,
+// which reshapes it into this same {nodes,edges,truncated} shape dep-graph
+// uses so this view can reuse every bit of the renderer above. Two kinds
+// only: a function defined in this binary, or an imported/external symbol
+// it calls into (a leaf -- nothing in this binary's own code calls out of
+// it, so it never has outgoing edges). No "root" here -- unlike the
+// dependency graph's single firmware tree, a call graph has no one function
+// every other one logically hangs off of.
+const CALLGRAPH_KINDS = [
+  { kind: "function", labelKey: "callgraph_kind_function", color: "#22c55e", baseR: 3 },
+  { kind: "imported",  labelKey: "callgraph_kind_imported", color: "#38bdf8", baseR: 3 },
+];
+const CALLGRAPH_EDGE_COLOR = "rgba(148,163,184,0.35)";
+
+function createCallGraphSim(canvas, graph, onHoverChange) {
+  return createForceGraphSim(canvas, graph, onHoverChange, {
+    kinds: CALLGRAPH_KINDS,
+    defaultKindKey: "function",
+    edgeColors: {},
+    defaultEdgeColor: CALLGRAPH_EDGE_COLOR,
+    rootKind: null,
+    hubKinds: new Set(),
+    radiusOf(n, meta) {
+      return meta.baseR + Math.min(Math.sqrt(n.degree) * 2.4, 16);
+    },
+  });
+}
+
 function app() {
   // Live force-simulation instance (see createDepGraphSim) -- a closure
   // variable, not reactive `data`, so Alpine never wraps per-frame node
   // coordinates in its reactivity proxy. Lives for as long as the page does;
   // loadDepGraph()/closeDepGraph() destroy and replace it on job switch.
   let _depGraphSim = null;
+  // Same deal as _depGraphSim, for the per-binary call graph modal.
+  let _callGraphSim = null;
   return {
     SEVS, SHORT,
     theme: localStorage.getItem("ifda-theme") || "midnight",
@@ -3534,6 +3694,13 @@ function app() {
     depGraphVisible: Object.fromEntries(DEPGRAPH_KINDS.map(k => [k.kind, true])),
     depGraphKindCounts: {}, depGraphSelected: null,
     depGraphSearchQuery: "", depGraphSearchMatches: [], depGraphFocusedLabel: "", depGraphFocusNeighbors: [],
+    // Per-binary function call graph modal (see .callgraph-modal) -- unlike
+    // depGraph above (one per job, loaded once on tab open), this is
+    // re-fetched every time a different binary's Fns count is clicked.
+    CALLGRAPH_KINDS,
+    callGraphOpen: false, callGraphBinaryPath: "", callGraph: null,
+    callGraphLoading: false, callGraphError: "", callGraphKindCounts: {}, callGraphSelected: null,
+    callGraphSearchQuery: "", callGraphSearchMatches: [], callGraphFocusedLabel: "", callGraphFocusNeighbors: [],
     // Files tab content preview (config files, shell scripts, ... -- not
     // binaries/symlinks): fetched on demand and cached per path so toggling
     // the same row open/closed doesn't re-fetch.
@@ -4096,6 +4263,76 @@ function app() {
         { key: "readBy", titleKey: "depgraph_group_readby", items: g.readBy },
         { key: "contains", titleKey: "depgraph_group_contains", items: g.contains },
         { key: "containedIn", titleKey: "depgraph_group_containedin", items: g.containedIn },
+      ].filter(grp => grp.items.length);
+    },
+    // Opens the call-graph modal for one binary (Binaries tab, Fns column).
+    // Re-fetches every time -- unlike loadDepGraph, there's no single
+    // "current job" cache key that fits a per-binary view, and refetching a
+    // few thousand functions on each open is cheap next to the force-layout
+    // settle time it's about to pay anyway.
+    async openCallGraph(path) {
+      this.callGraphOpen = true; this.callGraphBinaryPath = path;
+      this.callGraph = null; this.callGraphLoading = true; this.callGraphError = "";
+      this.callGraphSelected = null; this.callGraphFocusNeighbors = [];
+      this.callGraphSearchQuery = ""; this.callGraphSearchMatches = []; this.callGraphFocusedLabel = "";
+      if (_callGraphSim) { _callGraphSim.destroy(); _callGraphSim = null; }
+      try {
+        const r = await this.apiFetch(`/api/jobs/${this.selectedId}/callgraph?path=${encodeURIComponent(path)}`);
+        if (!r.ok) {
+          const j = await r.json().catch(() => ({}));
+          this.callGraphError = j.error || `HTTP ${r.status}`;
+          return;
+        }
+        const g = await r.json();
+        this.callGraph = { nodes: g.nodes || [], edges: g.edges || [], truncated: !!g.truncated };
+        await this.$nextTick();
+        const canvas = this.$refs.callGraphCanvas;
+        if (canvas && this.callGraph.nodes.length) {
+          _callGraphSim = createCallGraphSim(canvas, this.callGraph, (node) => {
+            this.callGraphSelected = node; this.callGraphFocusNeighbors = [];
+          });
+          this.callGraphKindCounts = _callGraphSim.counts();
+        }
+      } catch (e) {
+        this.callGraphError = String(e);
+      } finally {
+        this.callGraphLoading = false;
+      }
+    },
+    closeCallGraph() {
+      this.callGraphOpen = false;
+      if (_callGraphSim) { _callGraphSim.destroy(); _callGraphSim = null; }
+      this.callGraph = null;
+    },
+    callGraphKindColor(kind) {
+      const meta = CALLGRAPH_KINDS.find(k => k.kind === kind);
+      return meta ? meta.color : "#888";
+    },
+    callGraphOnSearchInput() {
+      this.callGraphFocusedLabel = "";
+      this.callGraphSearchMatches = _callGraphSim ? _callGraphSim.search(this.callGraphSearchQuery) : [];
+    },
+    callGraphFocusNode(match) {
+      const result = _callGraphSim ? _callGraphSim.focus(match.id) : null;
+      this.callGraphSearchQuery = match.label;
+      this.callGraphFocusedLabel = match.label;
+      this.callGraphSearchMatches = [];
+      this.callGraphSelected = result ? result.self : null;
+      this.callGraphFocusNeighbors = result ? result.neighbors : [];
+    },
+    callGraphClearSearch() {
+      this.callGraphSearchQuery = ""; this.callGraphSearchMatches = []; this.callGraphFocusedLabel = "";
+      this.callGraphSelected = null; this.callGraphFocusNeighbors = [];
+      if (_callGraphSim) _callGraphSim.focus(null);
+    },
+    // Only one edge kind ("calls"), so grouping is just direction: what this
+    // function calls out to, versus what calls into it.
+    callGraphFocusGroups() {
+      const g = { calls: [], calledBy: [] };
+      for (const n of this.callGraphFocusNeighbors) (n.outward ? g.calls : g.calledBy).push(n);
+      return [
+        { key: "calls", titleKey: "callgraph_group_calls", items: g.calls },
+        { key: "calledBy", titleKey: "callgraph_group_calledby", items: g.calledBy },
       ].filter(grp => grp.items.length);
     },
     // Preview only makes sense for text-ish, non-ELF files -- every
