@@ -5,6 +5,87 @@ before/after numbers, test counts) lives in [`PROGRESS.md`](PROGRESS.md)'s
 变更记录 (Chinese). Entries for v3.5 and earlier are summarized in
 [`README.md`](README.md#changelog); this file continues from v3.6 onward.
 
+## v5.0 — 2026-12-21
+
+New analysis capabilities: function-level call graph visualization, kernel
+hardening checks, BinDiff-style structural binary diffing, and parallel
+CVE scanning — plus a real bug fixed along the way.
+
+**Function call graph, per binary.** `disasm.py` already built this during
+the normal (non `-decompile`) analysis pass — `Function.calls`/
+`callees_imported`, capped at 4000 functions per binary — but it was never
+surfaced anywhere. New `GET /api/jobs/{id}/callgraph?path=...` reshapes the
+already-stored data into the same `{nodes, edges, truncated}` shape the
+dependency graph uses (1,500-node cap by connection count, no pipeline or
+schema change needed). The dependency graph's force-directed renderer was
+generalized (`createForceGraphSim`) so the physics, pan/zoom,
+collision-avoided label placement, ranked search and one-hop focus are
+shared between both views instead of duplicated. Entry point is the
+Binaries tab's Fns column, now clickable, opening a modal scoped to that
+one binary. Verified against real firmware data: a 4000-function binary
+with 161 imported symbols truncates to 1,500 nodes / 11,752 edges with no
+dangling or duplicate edges; a mid-size binary correctly distinguishes
+local-to-local calls from calls into imported symbols.
+
+**Kernel compile-time hardening checks.** Existing kernel coverage stopped
+at CVE correlation by version string — nothing checked whether the kernel
+was actually built with common exploit mitigations enabled, a gap called
+out in `PROGRESS.md`'s EMBA-comparison table. New
+`ifda/vuln/kernel_hardening.py` extracts a kernel image's embedded IKCONFIG
+(the gzip-compressed `.config` many kernels carry between `IKCFG_ST`/
+`IKCFG_ED` markers) and checks 12 hardening options — stack protector,
+KASLR, `FORTIFY_SOURCE`, seccomp, strict kernel W^X, hardened SLAB
+freelist/usercopy, forced module signing, BPF JIT hardening, credential
+debugging, plus `/dev/kmem`/`/proc/kcore` exposure (the two "should be off"
+checks). No IKCONFIG data — the common case for real firmware — degrades to
+no findings, not an error.
+
+**BinDiff-style structural function matching for compare-scan.**
+Compare-scan's function-diff matches by name, so a renamed function — or
+any function in a stripped binary, which has no names left at all — showed
+up as one removed + one added instead of modified, a limitation the UI
+itself has documented since v4.1. New `ifda bindiff <a> <b>` (CLI) and
+`POST /api/compare/binary-diff` (service, on-demand for one binary pair at
+a time, not run automatically for every compare) wrap Ghidra + BinExport +
+BinDiff to match by call-graph/flow-graph structure instead of symbol
+names. Verified on a pair of fully-stripped binaries with zero symbol
+overlap by construction: a renamed-but-logic-identical function matched at
+similarity 1.0, a genuinely modified one at 0.687, every other function at
+1.0 — something name-based matching cannot do once symbols are gone. Needs
+`bindiff` and the BinExport Ghidra extension installed separately (README
+covers both Linux and macOS, including two real environment issues hit
+getting it working); degrades to unavailable rather than broken when
+missing.
+
+**cve-bin-tool scanning, sharded in parallel.** cve-bin-tool's own scan loop
+is single-threaded regardless of core count, so on a large firmware tree
+(3,000+ binaries isn't unusual) its per-file pass against 350+ component
+checkers was the single largest cost in the whole analysis. The scan is now
+sharded across the target's top-level subdirectories, running one
+independent, unmodified cve-bin-tool subprocess per shard in parallel
+(capped at 8 concurrent regardless of core count). Verified identical
+findings with or without sharding on real firmware; up to ~3.5x faster on
+trees with binaries spread evenly across subdirectories. Not a universal
+win: a tree whose root directory holds large standalone archive files
+outside any subdirectory can make sharding slower overall, since
+cve-bin-tool's own archive extraction deep-scans them inside whichever
+single shard they land in — measured ~8% slower end-to-end on one such
+real image despite a 3.5x speedup on an evenly-distributed subtree of the
+same image. `IFDA_DISABLE_CVE_BIN_TOOL_SHARDING=1` reverts to the original
+single-process scan; README documents which case is which.
+
+**Bug fixed along the way: duplicate CVE findings from sharded scans.** A
+component cve-bin-tool can't pin to a specific file (reported with location
+`"NotFound"`) gets detected independently by every shard containing
+whatever triggered it, which produced duplicate findings sharing the same
+fingerprint id — the exact failure mode `Finding.fingerprint()` warns about
+in `ifda/model.py` (a duplicate id breaks triage persistence and the web
+UI's list rendering). Fixed by deduplicating shard results on `(product,
+version, cve_number, location)` before merging; re-verified identical to
+the unsharded result afterward.
+
+Go + embedded frontend both changed, so the service binary must be rebuilt.
+
 ## v4.7 — 2026-12-21
 
 **New: a dependency relationship graph for every scan.** A force-directed graph of
