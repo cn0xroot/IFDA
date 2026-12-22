@@ -39,7 +39,7 @@ from .report.depgraph import build_dep_graph
 
 # Full function-level disassembly is O(binary size): past this many bytes it
 # stops paying for itself. A desktop-class embed (Chromium/V8/Electron in an
-# infotainment image -- tesla-chromium-main et al. run 230MB+) can burn tens
+# infotainment image can run 230MB+ per file) can burn tens
 # of minutes to over an hour on ONE file inside this stage, long enough on
 # its own to blow the service's 2h per-job wall-clock cap (service/job.go)
 # and lose every finding the job had already collected. Real IoT firmware

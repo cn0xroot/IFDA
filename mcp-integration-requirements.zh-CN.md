@@ -224,7 +224,7 @@ CREATE TABLE api_tokens (
 | M1 | `mcp_server.go` + `mcp_tools.go`:实现 `initialize`/`tools/list`/`tools/call`,先只做 6 个现有工具的 job_id 参数化版本 + `list_jobs`/`get_job_summary` | 用 MCP Inspector 或最小 JSON-RPC 脚本连接,`tools/list` 返回全部工具,对一个真实已完成的 job 跑通 `search_findings`→`get_finding_detail` 的典型链路,结果与前端展示一致 |
 | M2 | `api_tokens` 表 + 管理 API(创建/列出/吊销)+ `mcpAuth` 中间件接入 `/api/mcp` | 未携带/携带已吊销 Token 的请求返回 401;合法 Token 调用成功;`last_used_at` 正确更新 |
 | M3 | 前端 "MCP 连接" 面板(Token 管理 + 一键复制配置 + 双语说明) | 真实浏览器走一遍:生成 Token → 复制配置 → 粘贴进 Claude Code 的 MCP 配置 → 连接成功并列出工具 |
-| M4 | `search_dep_graph`/`get_dep_graph_summary` + Go 侧子图提取单元测试 | 对 9110b/Cybertruck 这类大型真实固件的依赖图,搜索结果与前端"搜索+聚焦"展示的邻居集合一致 |
+| M4 | `search_dep_graph`/`get_dep_graph_summary` + Go 侧子图提取单元测试 | 对大型真实固件的依赖图,搜索结果与前端"搜索+聚焦"展示的邻居集合一致 |
 | M5(二期,视需要再排期) | 审计日志面板、Token 的 job 白名单限定、`export_report` 工具、`submit_job` 可行性评估 | 按届时的具体需求另行定义 |
 
 ## 8. 开放问题(需在实现前与用户确认)

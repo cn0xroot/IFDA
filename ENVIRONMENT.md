@@ -254,8 +254,8 @@ int main(int c,char**v){if(c>1)handle(getenv("QUERY_STRING"));return 0;}
 EOF
 gcc -o rootfs/bin/vulnbin vuln.c
 
-cd /home/init3/Tools/IDA/service && go build -o /tmp/ifda-service .
-/tmp/ifda-service -addr :18099 -core /home/init3/Tools/IDA -data /tmp/smoke/data &
+cd /path/to/IFDA/service && go build -o /tmp/ifda-service .
+/tmp/ifda-service -addr :18099 -core /path/to/IFDA -data /tmp/smoke/data &
 
 curl -s -XPOST localhost:18099/api/jobs -H 'Content-Type: application/json' \
      -d '{"target":"/tmp/smoke/rootfs"}'          # -> {"id": "job-...", ...}

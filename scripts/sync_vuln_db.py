@@ -29,8 +29,7 @@ ENVIRONMENT.md section 2). Production works around this with a `.venv`
 (repo root, `--system-site-packages`) that `service/start.sh` puts first on
 PATH, so this script tries that venv's python if the one it was launched
 with can't `import cve_bin_tool` -- checking $IFDA_CVE_BIN_TOOL_PYTHON first,
-then that venv, then the anaconda install this machine happens to already
-have -- and re-execs itself under whichever one works.
+then that venv -- and re-execs itself under whichever one works.
 """
 from __future__ import annotations
 
@@ -47,7 +46,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 _FALLBACK_PYTHONS = [
     os.environ.get("IFDA_CVE_BIN_TOOL_PYTHON"),
     str(REPO_ROOT / ".venv" / "bin" / "python3"),  # what service/start.sh puts on PATH
-    "/home/init3/anaconda3/bin/python3",
 ]
 
 
@@ -83,7 +81,7 @@ def _reexec_with_working_interpreter() -> None:
         "cve-bin-tool 没有 apt 包,需要 pip 装;在这台机器的 externally-managed\n"
         "系统 python3 上安装的注意事项见 ENVIRONMENT.md 第 2 节的\"坑\"。\n"
         "也可以设 IFDA_CVE_BIN_TOOL_PYTHON=/path/to/python3 指向一个已经装好\n"
-        "cve-bin-tool 的解释器(这台机器上 /home/init3/anaconda3/bin/python3 可用)。"
+        "cve-bin-tool 的解释器。"
     )
 
 

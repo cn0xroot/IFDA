@@ -153,8 +153,7 @@ deltas. A partial-unmarshal struct drops each binary's `exports`/`imports` (tens
 thousands of symbols the diff never reads) without materializing them. `runCompare()` is
 now a single POST; the compare UI renders the response unchanged. Rendered finding lists
 cap at 1000 per side (`addedTotal`/`removedTotal` carry the true counts), function-diff
-detail rows at 5000, and strings at 2000 — the browser cannot lay out 50k+ cards. On the
-2024↔2026 Tesla firmware pair (605 MB + 627 MB reports) the response drops from an
+detail rows at 5000, and strings at 2000 — the browser cannot lay out 50k+ cards. On a real 2024↔2026 firmware pair (605 MB + 627 MB reports) the response drops from an
 impossible 1.2 GB of client-side parsing to a 15 MB server-computed diff in ~12 s.
 
 Go + embedded frontend both changed, so the service binary must be rebuilt.
