@@ -62,6 +62,14 @@ func parseDepGraph(raw json.RawMessage) (*depGraphData, error) {
 // first, then path, mirroring the frontend search()'s ordering (a label hit
 // is almost always the more relevant one -- it's the basename, while path
 // hits are usually incidental directory-name matches).
+//
+// Within the label matches, an exact match ranks first and a prefix match
+// second, ahead of a mere substring hit, with shorter labels as the
+// tiebreaker -- the same ranking the frontend uses (see web/index.html's
+// search()), for the same reason: a tree with both a `QtCar` binary and
+// dozens of `libQtCarXxx.so` libraries would otherwise bury the one thing
+// actually named "QtCar" past this tool's result cap, under every library
+// that merely contains it.
 func searchDepGraphNodes(g *depGraphData, query string, limit int) []depGraphNode {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
@@ -81,6 +89,24 @@ func searchDepGraphNodes(g *depGraphData, query string, limit int) []depGraphNod
 			byPath = append(byPath, n)
 		}
 	}
+	rank := func(n depGraphNode) int {
+		label := strings.ToLower(n.Label)
+		switch {
+		case label == q:
+			return 0
+		case strings.HasPrefix(label, q):
+			return 1
+		default:
+			return 2
+		}
+	}
+	sort.SliceStable(byLabel, func(i, j int) bool {
+		ri, rj := rank(byLabel[i]), rank(byLabel[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return len(byLabel[i].Label) < len(byLabel[j].Label)
+	})
 	out := append(byLabel, byPath...)
 	if len(out) > limit {
 		out = out[:limit]
