@@ -1474,7 +1474,7 @@
           <div style="max-width:420px;margin-top:4px">
             <div class="bar sub"><span :style="`width:${curStageProgress.pct}%`"></span></div>
             <p class="meta" style="margin:2px 0 0"
-               x-text="t('stage_'+curStageProgress.stage)+': '+curStageProgress.done+'/'+curStageProgress.total"></p>
+               x-text="t('stage_'+curStageProgress.stage)+': '+curStageProgress.done+'/'+curStageProgress.total+' ('+curStageProgress.pct+'%)'"></p>
           </div>
         </template>
         <svg class="scanIllustration" viewBox="0 0 830 90" aria-hidden="true">
