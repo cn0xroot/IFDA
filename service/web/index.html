@@ -892,6 +892,40 @@
     </div>
   </div>
 </div>
+<!-- BINDIFF -->
+<div class="loginOverlay" x-show="binDiffModal" style="display:none" @click.self="closeBinDiff()">
+  <div class="modalCard">
+    <button type="button" class="modalClose" @click="closeBinDiff()" title="Close">×</button>
+    <h2 x-text="t('bindiff_title')"></h2>
+    <p class="tag" :title="binDiffPath" x-text="shortPath(binDiffPath)"></p>
+
+    <div class="empty" x-show="binDiffLoading" x-text="t('bindiff_loading')"></div>
+    <p class="sev-crit" x-show="!binDiffLoading && binDiffError" x-text="binDiffError"></p>
+    <template x-if="!binDiffLoading && binDiffResult">
+      <div>
+        <p class="meta" x-text="t('bindiff_matches_count')+': '+binDiffResult.matches.length"></p>
+        <template x-if="!binDiffResult.matches.length">
+          <div class="empty" x-text="t('bindiff_no_matches')"></div>
+        </template>
+        <div class="table-wrap" x-show="binDiffResult.matches.length" style="max-height:50vh">
+          <table class="bins">
+            <thead><tr><th x-text="t('bindiff_name_a')"></th><th x-text="t('bindiff_name_b')"></th><th x-text="t('bindiff_similarity')"></th><th x-text="t('bindiff_confidence')"></th></tr></thead>
+            <tbody>
+              <template x-for="(m,i) in binDiffResult.matches" :key="i">
+                <tr>
+                  <td class="path" :title="m.address_a" x-text="m.name_a"></td>
+                  <td class="path" :title="m.address_b" x-text="m.name_b"></td>
+                  <td x-text="(m.similarity*100).toFixed(1)+'%'"></td>
+                  <td x-text="(m.confidence*100).toFixed(1)+'%'"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
 <header>
   <div class="brand">
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1386,7 +1420,7 @@
                 </div>
                 <div class="table-wrap">
                   <table class="bins">
-                    <thead><tr><th x-text="t('th_path')"></th><th x-text="t('th_function')"></th><th x-text="t('compare_status')"></th><th x-text="t('th_size')"></th><th x-text="t('th_calls')"></th></tr></thead>
+                    <thead><tr><th x-text="t('th_path')"></th><th x-text="t('th_function')"></th><th x-text="t('compare_status')"></th><th x-text="t('th_size')"></th><th x-text="t('th_calls')"></th><th></th></tr></thead>
                     <tbody>
                       <template x-for="(x,i) in compareResult.functionDiff.rows" :key="i">
                         <tr>
@@ -1395,6 +1429,7 @@
                           <td><span class="chip" :class="{added:'ok', removed:'bad', modified:'warn'}[x.status]" x-text="t('fn_'+x.status)"></span></td>
                           <td x-text="(x.sizeA??'—')+' → '+(x.sizeB??'—')"></td>
                           <td x-text="(x.callsA??'—')+' → '+(x.callsB??'—')"></td>
+                          <td><button type="button" class="ghost sm" :title="t('bindiff_hint')" @click="openBinDiff(x)" x-text="t('bindiff_btn')"></button></td>
                         </tr>
                       </template>
                     </tbody>
@@ -3175,8 +3210,22 @@ const I18N = {
   compare_sensitive:    { en: "Sensitive string changes",            zh: "敏感字符串变化" },
   compare_functions_h:  { en: "Function changes (same-path binaries, matched by name)",
                            zh: "函数变化(同路径二进制,按函数名匹配)" },
-  compare_functions_hint: { en: "Renamed/stripped functions show as one removed + one added, not modified — this matches by name, not BinDiff-style structural matching.",
-                             zh: "被改名/重新去符号的函数会显示为一增一减,而不是“已修改”——这里按函数名匹配,不是 BinDiff 那种结构匹配。" },
+  compare_functions_hint: { en: "Renamed/stripped functions show as one removed + one added, not modified — this matches by name, not BinDiff-style structural matching. Use \u201cBinDiff\u201d on a row to run a real structural match for that one binary.",
+                             zh: "被改名/重新去符号的函数会显示为一增一减,而不是“已修改”——这里按函数名匹配,不是 BinDiff 那种结构匹配。点某一行的“BinDiff”可以对这一个二进制做真正的结构化匹配。" },
+  bindiff_btn:          { en: "BinDiff",                              zh: "BinDiff" },
+  bindiff_hint:         { en: "Run a structural function match (Ghidra+BinExport+BinDiff) for this binary — matches renamed/stripped functions that the name-based diff above misses. Can take minutes.",
+                          zh: "对这个二进制做结构化函数匹配(Ghidra+BinExport+BinDiff)——能匹配上面按函数名对比漏掉的改名/去符号函数,可能要花几分钟。" },
+  bindiff_title:        { en: "BinDiff structural match",             zh: "BinDiff 结构化匹配" },
+  bindiff_loading:      { en: "Running Ghidra export + BinDiff, this can take a few minutes…",
+                          zh: "正在跑 Ghidra 导出 + BinDiff,可能需要几分钟……" },
+  bindiff_unavailable:  { en: "BinDiff is not available on this server (Ghidra, the BinExport extension, or the bindiff CLI is missing).",
+                          zh: "此服务器上无法使用 BinDiff(缺少 Ghidra、BinExport 插件或 bindiff 命令行工具)。" },
+  bindiff_matches_count:{ en: "Matched functions",                    zh: "匹配到的函数数" },
+  bindiff_no_matches:   { en: "No matched functions.",                zh: "没有匹配到函数。" },
+  bindiff_name_a:       { en: "Function (A)",                         zh: "函数(A)" },
+  bindiff_name_b:       { en: "Function (B)",                         zh: "函数(B)" },
+  bindiff_similarity:   { en: "Similarity",                           zh: "相似度" },
+  bindiff_confidence:   { en: "Confidence",                           zh: "置信度" },
   fn_added:             { en: "Added",                               zh: "新增" },
   fn_removed:           { en: "Removed",                              zh: "移除" },
   fn_modified:          { en: "Modified",                             zh: "已修改" },
@@ -3802,6 +3851,7 @@ function app() {
     actor: localStorage.getItem("ifda-actor") || "",
     compareMode: false, compareA: "", compareB: "", compareResult: null, comparing: false, compareProgress: 0,
     functionDiffChartUrl: null,
+    binDiffModal: false, binDiffLoading: false, binDiffError: "", binDiffResult: null, binDiffPath: "",
     archChartUrl: null, archChartCounts: {}, archChartFetching: false, archChartLastFetch: 0,
     // Same 12-color set as ifda/report/piechart.py's _PALETTE, so the live
     // client-side SVG animation and the CUDA/CPU-rendered PNG next to it
@@ -5225,6 +5275,38 @@ function app() {
         const blob = await r.blob();
         this.functionDiffChartUrl = URL.createObjectURL(blob);
       } catch (e) { /* best-effort visualization; counts/table still render without it */ }
+    },
+    // compare-scan's "deep dive on one binary": structural function
+    // matching via Ghidra+BinExport+BinDiff (service/bindiff.go ->
+    // ifda/re/bindiff.py), unlike the functionDiff table above which only
+    // matches by name and so misses a renamed function or a stripped
+    // binary's functions entirely. Deliberately on-demand per binary (not
+    // part of runCompare) since one BinDiff pass can take minutes.
+    async openBinDiff(row) {
+      this.binDiffModal = true;
+      this.binDiffLoading = true;
+      this.binDiffError = "";
+      this.binDiffResult = null;
+      this.binDiffPath = row.path;
+      try {
+        const r = await this.apiFetch('/api/compare/binary-diff', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({job_a: this.compareA, job_b: this.compareB, path_a: row.pathA, path_b: row.pathB}),
+        });
+        const body = await r.json();
+        if (!r.ok) { this.binDiffError = body.error || ('HTTP '+r.status); return; }
+        if (!body.available) { this.binDiffError = body.reason || this.t('bindiff_unavailable'); return; }
+        this.binDiffResult = body;
+      } catch (e) {
+        this.binDiffError = String(e);
+      } finally {
+        this.binDiffLoading = false;
+      }
+    },
+    closeBinDiff() {
+      this.binDiffModal = false;
+      this.binDiffResult = null;
+      this.binDiffError = "";
     },
     toggleDeleteSelect(id) {
       const i = this.deleteSelected.indexOf(id);

@@ -1719,11 +1719,13 @@ func (r *ReportDB) CompareJobs(jobA, jobB string, sensitiveKW []string) (map[str
 			if !ok {
 				fnCounts["removed"]++
 				pushRow(map[string]any{"path": path, "name": name, "status": "removed",
-					"sizeA": a.size, "sizeB": nil, "callsA": a.calls, "callsB": nil})
+					"sizeA": a.size, "sizeB": nil, "callsA": a.calls, "callsB": nil,
+					"pathA": binA.Path, "pathB": binB.Path})
 			} else if a.fp == "" || b.fp == "" || a.fp != b.fp {
 				fnCounts["modified"]++
 				pushRow(map[string]any{"path": path, "name": name, "status": "modified",
-					"sizeA": a.size, "sizeB": b.size, "callsA": a.calls, "callsB": b.calls})
+					"sizeA": a.size, "sizeB": b.size, "callsA": a.calls, "callsB": b.calls,
+					"pathA": binA.Path, "pathB": binB.Path})
 			} else {
 				fnCounts["unchanged"]++
 			}
@@ -1732,7 +1734,8 @@ func (r *ReportDB) CompareJobs(jobA, jobB string, sensitiveKW []string) (map[str
 			if _, ok := fnA[name]; !ok {
 				fnCounts["added"]++
 				pushRow(map[string]any{"path": path, "name": name, "status": "added",
-					"sizeA": nil, "sizeB": b.size, "callsA": nil, "callsB": b.calls})
+					"sizeA": nil, "sizeB": b.size, "callsA": nil, "callsB": b.calls,
+					"pathA": binA.Path, "pathB": binB.Path})
 			}
 		}
 	}
