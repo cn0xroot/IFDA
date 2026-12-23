@@ -141,6 +141,251 @@ def db_stats() -> dict[str, int]:
     return {_SOURCE_LABELS.get(k, k): v for k, v in raw.items()}
 
 
+def _cve_db_connection():
+    """A read-only sqlite3 connection to the local cve-bin-tool database, or
+    None if cve-bin-tool isn't installed or the database hasn't been synced
+    yet (same availability contract as db_stats())."""
+    import sqlite3
+
+    try:
+        from cve_bin_tool.cvedb import CVEDB
+    except ImportError:
+        return None
+    dbpath = CVEDB().dbpath
+    if not dbpath.exists():
+        return None
+    conn = sqlite3.connect(f"file:{dbpath}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+_CVE_ID_RE = None  # set on first use, see search_cve()
+
+
+def search_cve(query: str, limit: int = 50) -> dict:
+    """Look up CVEs in the local synced database by exact/prefix CVE number
+    (e.g. "CVE-2021-44228" or "CVE-2021-4422") or, failing that, a keyword
+    substring match against the description.
+
+    One CVE can have a row per data_source (NVD/OSV/...) with slightly
+    different descriptions/scores; rows are merged into one result per CVE
+    number, keeping the highest score and listing every source that has it.
+    Returns {"results": [...], "truncated": bool} — empty results (not an
+    error) if cve-bin-tool isn't installed/synced, so callers can render
+    "no matches" the same way for both cases.
+    """
+    global _CVE_ID_RE
+    if _CVE_ID_RE is None:
+        import re
+
+        _CVE_ID_RE = re.compile(r"^CVE-\d{4}-\d+$", re.IGNORECASE)
+
+    conn = _cve_db_connection()
+    if conn is None:
+        return {"results": [], "truncated": False}
+
+    q = query.strip()
+    if not q:
+        return {"results": [], "truncated": False}
+
+    cur = conn.cursor()
+    if _CVE_ID_RE.match(q):
+        cur.execute(
+            "SELECT cve_number, severity, score, cvss_version, cvss_vector, "
+            "data_source, last_modified, description FROM cve_severity "
+            "WHERE cve_number = ? COLLATE NOCASE ORDER BY cve_number",
+            (q,),
+        )
+    else:
+        like = f"%{q}%"
+        cur.execute(
+            "SELECT cve_number, severity, score, cvss_version, cvss_vector, "
+            "data_source, last_modified, description FROM cve_severity "
+            "WHERE cve_number LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE "
+            "ORDER BY score DESC LIMIT ?",
+            (f"{q}%", like, limit * 4),  # over-fetch: several rows merge into one CVE
+        )
+    rows = cur.fetchall()
+    conn.close()
+
+    merged: dict[str, dict] = {}
+    for row in rows:
+        cve_num = row["cve_number"]
+        entry = merged.setdefault(
+            cve_num,
+            {
+                "cve_number": cve_num,
+                "severity": "unknown",
+                "score": None,
+                "cvss_version": None,
+                "cvss_vector": None,
+                "description": "",
+                "sources": [],
+                "last_modified": row["last_modified"],
+            },
+        )
+        entry["sources"].append(row["data_source"])
+        score = row["score"]
+        try:
+            score = float(score)
+        except (TypeError, ValueError):
+            score = None
+        if score is not None and (entry["score"] is None or score > entry["score"]):
+            entry["score"] = score
+            entry["severity"] = row["severity"]
+            entry["cvss_version"] = row["cvss_version"]
+            entry["cvss_vector"] = row["cvss_vector"]
+        if not entry["description"] or entry["description"] == "unknown":
+            desc = row["description"]
+            if desc and desc != "unknown":
+                entry["description"] = desc
+
+    results = sorted(
+        merged.values(), key=lambda e: (e["score"] or -1), reverse=True
+    )[:limit]
+    return {"results": results, "truncated": len(merged) > limit}
+
+
+def search_by_component(
+    product: str, version: str = "", vendor: str = "", limit: int = 200
+) -> dict:
+    """Find CVEs affecting a component, optionally narrowed to one version,
+    using the same cve_range matching cve-bin-tool's own scanner uses
+    (exact `version` rows, plus version-range rows compared with
+    cve-bin-tool's own Version class so "2.4.3 < 2.4.10" etc. is handled
+    correctly rather than as a naive string compare).
+
+    `vendor` is optional — most components only ever appear under one
+    vendor in the data, so leaving it blank matches any. Returns the same
+    {"results": [...], "truncated": bool} shape as search_cve(), one entry
+    per matched CVE number (merged across data sources).
+    """
+    conn = _cve_db_connection()
+    if conn is None:
+        return {"results": [], "truncated": False}
+
+    product = product.strip()
+    if not product:
+        return {"results": [], "truncated": False}
+    vendor = vendor.strip()
+
+    cur = conn.cursor()
+    vendor_clause = "AND vendor LIKE ? COLLATE NOCASE" if vendor else ""
+    params: list[str] = [f"%{product}%"]
+    if vendor:
+        params.append(f"%{vendor}%")
+
+    cur.execute(
+        f"SELECT DISTINCT cve_number, vendor, product, version, "
+        f"versionStartIncluding, versionStartExcluding, "
+        f"versionEndIncluding, versionEndExcluding "
+        f"FROM cve_range WHERE product LIKE ? COLLATE NOCASE {vendor_clause}",
+        params,
+    )
+    range_rows = cur.fetchall()
+
+    cve_numbers: set[str] = set()
+    if version.strip():
+        try:
+            from cve_bin_tool.version_compare import Version
+        except ImportError:
+            conn.close()
+            return {"results": [], "truncated": False}
+
+        parsed_version = Version(version.strip())
+        RANGE_UNSET = ""
+        for row in range_rows:
+            if row["version"] not in ("", "*", None) and row["version"] == version.strip():
+                cve_numbers.add(row["cve_number"])
+                continue
+            if row["version"] not in ("*", None):
+                continue  # a specific, non-matching version -- not a range row
+
+            start_inc = row["versionStartIncluding"]
+            start_exc = row["versionStartExcluding"]
+            end_inc = row["versionEndIncluding"]
+            end_exc = row["versionEndExcluding"]
+
+            passes_start = (
+                (start_inc not in (RANGE_UNSET, None) and parsed_version >= Version(start_inc))
+                or (start_exc not in (RANGE_UNSET, None) and parsed_version > Version(start_exc))
+                or (start_inc in (RANGE_UNSET, None) and start_exc in (RANGE_UNSET, None))
+            )
+            passes_end = (
+                (end_inc not in (RANGE_UNSET, None) and parsed_version <= Version(end_inc))
+                or (end_exc not in (RANGE_UNSET, None) and parsed_version < Version(end_exc))
+                or (end_inc in (RANGE_UNSET, None) and end_exc in (RANGE_UNSET, None))
+            )
+            if passes_start and passes_end:
+                cve_numbers.add(row["cve_number"])
+    else:
+        cve_numbers = {row["cve_number"] for row in range_rows}
+
+    if not cve_numbers:
+        conn.close()
+        return {"results": [], "truncated": False}
+
+    truncated = len(cve_numbers) > limit
+    numbers = list(cve_numbers)[:limit]
+    placeholders = ",".join("?" * len(numbers))
+    cur.execute(
+        f"SELECT cve_number, severity, score, cvss_version, cvss_vector, "
+        f"data_source, last_modified, description FROM cve_severity "
+        f"WHERE cve_number IN ({placeholders})",
+        numbers,
+    )
+    sev_rows = cur.fetchall()
+    conn.close()
+
+    merged: dict[str, dict] = {}
+    for row in sev_rows:
+        cve_num = row["cve_number"]
+        entry = merged.setdefault(
+            cve_num,
+            {
+                "cve_number": cve_num,
+                "severity": "unknown",
+                "score": None,
+                "cvss_version": None,
+                "cvss_vector": None,
+                "description": "",
+                "sources": [],
+                "last_modified": row["last_modified"],
+            },
+        )
+        entry["sources"].append(row["data_source"])
+        score = row["score"]
+        try:
+            score = float(score)
+        except (TypeError, ValueError):
+            score = None
+        if score is not None and (entry["score"] is None or score > entry["score"]):
+            entry["score"] = score
+            entry["severity"] = row["severity"]
+            entry["cvss_version"] = row["cvss_version"]
+            entry["cvss_vector"] = row["cvss_vector"]
+        if not entry["description"] or entry["description"] == "unknown":
+            desc = row["description"]
+            if desc and desc != "unknown":
+                entry["description"] = desc
+
+    # Some matched numbers may have no cve_severity row at all (rare, but
+    # cve_range rows aren't guaranteed to have a sibling severity row for
+    # every source) -- still surface them, just without severity detail.
+    for cve_num in numbers:
+        merged.setdefault(
+            cve_num,
+            {
+                "cve_number": cve_num, "severity": "unknown", "score": None,
+                "cvss_version": None, "cvss_vector": None, "description": "",
+                "sources": [], "last_modified": None,
+            },
+        )
+
+    results = sorted(merged.values(), key=lambda e: (e["score"] or -1), reverse=True)
+    return {"results": results, "truncated": truncated}
+
+
 def _run_one(target: str, timeout: int, exclude: list[str] | None = None) -> list[dict]:
     """Run exactly one cve-bin-tool subprocess over `target`. See _run for
     the sharding that calls this more than once per scan_target() call."""

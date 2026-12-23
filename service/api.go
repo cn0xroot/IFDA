@@ -193,6 +193,8 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/compare/binary-pair", a.auth(a.compareBinaries))
 	mux.HandleFunc("GET /api/triage/history", a.auth(a.triageHistory))
 	mux.HandleFunc("GET /api/vulndb", a.auth(a.getVulnDB))
+	mux.HandleFunc("GET /api/vulndb/search", a.auth(a.searchVulnDB))
+	mux.HandleFunc("GET /api/vulndb/component", a.auth(a.searchVulnDBComponent))
 	mux.HandleFunc("POST /api/chart/pie", a.auth(a.renderPieChart))
 	mux.HandleFunc("POST /api/upload", a.auth(a.upload))
 	mux.HandleFunc("GET /api/ai/providers", a.auth(a.listAIProviders))
@@ -880,6 +882,85 @@ func (a *API) getVulnDB(w http.ResponseWriter, r *http.Request) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(out, &doc); err != nil {
 		writeErr(w, http.StatusInternalServerError, "vulndb output is not valid JSON")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(doc)
+}
+
+// searchVulnDB looks up CVEs in the local synced database by CVE number
+// (exact or prefix) or a keyword in the description, for the CVE-database
+// tab's search box -- independent of any scan. Shells out to
+// `python3 -m ifda.cli vulndb-search`, same pattern as getVulnDB.
+func (a *API) searchVulnDB(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeErr(w, http.StatusBadRequest, "q is required")
+		return
+	}
+	limit := 50
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "python3", "-m", "ifda.cli", "vulndb-search",
+		"--query", q, "--limit", strconv.Itoa(limit))
+	cmd.Dir = a.coreDir
+	out, err := cmd.Output()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "vulndb search unavailable: "+err.Error())
+		return
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(out, &doc); err != nil {
+		writeErr(w, http.StatusInternalServerError, "vulndb search output is not valid JSON")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(doc)
+}
+
+// searchVulnDBComponent finds CVEs affecting a component, optionally
+// narrowed to one version, for the CVE-database tab's "search by
+// component/version" box. Shells out to
+// `python3 -m ifda.cli vulndb-component`, same pattern as getVulnDB.
+func (a *API) searchVulnDBComponent(w http.ResponseWriter, r *http.Request) {
+	product := strings.TrimSpace(r.URL.Query().Get("product"))
+	if product == "" {
+		writeErr(w, http.StatusBadRequest, "product is required")
+		return
+	}
+	version := r.URL.Query().Get("version")
+	vendor := r.URL.Query().Get("vendor")
+	limit := 200
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	args := []string{"-m", "ifda.cli", "vulndb-component",
+		"--product", product, "--limit", strconv.Itoa(limit)}
+	if version != "" {
+		args = append(args, "--version", version)
+	}
+	if vendor != "" {
+		args = append(args, "--vendor", vendor)
+	}
+	cmd := exec.CommandContext(ctx, "python3", args...)
+	cmd.Dir = a.coreDir
+	out, err := cmd.Output()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "vulndb component search unavailable: "+err.Error())
+		return
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(out, &doc); err != nil {
+		writeErr(w, http.StatusInternalServerError, "vulndb component search output is not valid JSON")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -20,7 +20,9 @@ from .report.json_report import to_json_str
 from .model import TriageState
 from .vuln import TriageStore
 from .vuln.cve import load_db
-from .vuln.cve_bin_tool import cve_bin_tool_available, list_checkers, db_stats
+from .vuln.cve_bin_tool import (
+    cve_bin_tool_available, list_checkers, db_stats, search_cve, search_by_component,
+)
 from .ingest import identify_and_extract
 from .re.bindiff import diff_binaries
 
@@ -136,6 +138,25 @@ def _cmd_vulndb(args) -> int:
     return 0
 
 
+def _cmd_vulndb_search(args) -> int:
+    """Look up CVEs in the local synced database by CVE number or keyword.
+    Consumed by the Go service's GET /api/vulndb/search for the web UI's
+    CVE-database search box."""
+    print(json.dumps(search_cve(args.query, limit=args.limit)))
+    return 0
+
+
+def _cmd_vulndb_component(args) -> int:
+    """Find CVEs affecting a component (optionally at one version).
+    Consumed by the Go service's GET /api/vulndb/component for the web
+    UI's "search by component/version" box."""
+    print(json.dumps(search_by_component(
+        args.product, version=args.version or "", vendor=args.vendor or "",
+        limit=args.limit,
+    )))
+    return 0
+
+
 def _cmd_bindiff(args) -> int:
     """FR-INV follow-up: BinDiff-style structural function matching between
     two binaries (ifda/re/bindiff.py), for the Go service's compare-scan
@@ -241,6 +262,18 @@ def main(argv=None) -> int:
 
     v = sub.add_parser("vulndb", help="report CVE-correlation coverage (curated DB + cve-bin-tool)")
     v.set_defaults(func=_cmd_vulndb)
+
+    vs = sub.add_parser("vulndb-search", help="look up CVEs by CVE number or keyword")
+    vs.add_argument("--query", required=True)
+    vs.add_argument("--limit", type=int, default=50)
+    vs.set_defaults(func=_cmd_vulndb_search)
+
+    vc = sub.add_parser("vulndb-component", help="find CVEs affecting a component, optionally at one version")
+    vc.add_argument("--product", required=True)
+    vc.add_argument("--version", default="")
+    vc.add_argument("--vendor", default="")
+    vc.add_argument("--limit", type=int, default=200)
+    vc.set_defaults(func=_cmd_vulndb_component)
 
     bd = sub.add_parser("bindiff", help="BinDiff-style structural function match between two binaries")
     bd.add_argument("binary_a")

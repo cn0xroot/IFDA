@@ -1213,7 +1213,91 @@
               </details>
             </template>
 
-            <h3 x-text="t('vulndb_curated_heading')"></h3>
+            <h3 x-text="t('vulndb_search_heading')"></h3>
+            <div class="vulnSearchRow" style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+              <input type="text" x-model="vulnSearchQuery" @keydown.enter="searchVulnCVE()"
+                     :placeholder="t('vulndb_search_placeholder')" style="flex:1; min-width:260px;">
+              <button class="ghost sm" @click="searchVulnCVE()" x-text="t('vulndb_search_btn')"></button>
+            </div>
+            <template x-if="vulnSearchLoading">
+              <div class="loadingBox"><div class="spinner"></div><div x-text="t('loading')"></div></div>
+            </template>
+            <template x-if="!vulnSearchLoading && vulnSearchResults.length">
+              <div>
+                <template x-if="vulnSearchTruncated">
+                  <p class="tag" x-text="t('vulndb_search_truncated')"></p>
+                </template>
+                <div class="table-wrap">
+                  <table class="bins">
+                    <thead><tr>
+                      <th x-text="t('th_cves')"></th><th x-text="t('th_severity')"></th>
+                      <th x-text="t('th_cve_score')"></th><th x-text="t('th_cve_sources')"></th>
+                      <th x-text="t('th_summary')"></th>
+                    </tr></thead>
+                    <tbody>
+                      <template x-for="row in vulnSearchResults" :key="row.cve_number">
+                        <tr>
+                          <td><a :href="cveUrl(row.cve_number)" target="_blank" rel="noopener" x-text="row.cve_number"></a></td>
+                          <td><span class="sevtag" :class="'bg-'+SHORT[(row.severity||'').toLowerCase()]" x-text="tSev((row.severity||'unknown').toLowerCase())"></span></td>
+                          <td x-text="row.score ?? '—'"></td>
+                          <td x-text="(row.sources||[]).join(', ')"></td>
+                          <td x-text="row.description"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </template>
+            <template x-if="!vulnSearchLoading && vulnSearchQuery.trim() && !vulnSearchResults.length">
+              <div class="empty" x-text="t('vulndb_search_empty')"></div>
+            </template>
+
+            <h3 x-text="t('vulndb_comp_heading')" style="margin-top:20px"></h3>
+            <div class="vulnCompRow" style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+              <input type="text" x-model="vulnCompProduct" @keydown.enter="searchVulnComponent()"
+                     :placeholder="t('vulndb_comp_product')" style="flex:1; min-width:180px;">
+              <input type="text" x-model="vulnCompVersion" @keydown.enter="searchVulnComponent()"
+                     :placeholder="t('vulndb_comp_version')" style="flex:1; min-width:140px;">
+              <input type="text" x-model="vulnCompVendor" @keydown.enter="searchVulnComponent()"
+                     :placeholder="t('vulndb_comp_vendor')" style="flex:1; min-width:160px;">
+              <button class="ghost sm" @click="searchVulnComponent()" x-text="t('vulndb_comp_btn')"></button>
+            </div>
+            <template x-if="vulnCompLoading">
+              <div class="loadingBox"><div class="spinner"></div><div x-text="t('loading')"></div></div>
+            </template>
+            <template x-if="!vulnCompLoading && vulnCompResults.length">
+              <div>
+                <template x-if="vulnCompTruncated">
+                  <p class="tag" x-text="t('vulndb_comp_truncated')"></p>
+                </template>
+                <div class="table-wrap">
+                  <table class="bins">
+                    <thead><tr>
+                      <th x-text="t('th_cves')"></th><th x-text="t('th_severity')"></th>
+                      <th x-text="t('th_cve_score')"></th><th x-text="t('th_cve_sources')"></th>
+                      <th x-text="t('th_summary')"></th>
+                    </tr></thead>
+                    <tbody>
+                      <template x-for="row in vulnCompResults" :key="row.cve_number">
+                        <tr>
+                          <td><a :href="cveUrl(row.cve_number)" target="_blank" rel="noopener" x-text="row.cve_number"></a></td>
+                          <td><span class="sevtag" :class="'bg-'+SHORT[(row.severity||'').toLowerCase()]" x-text="tSev((row.severity||'unknown').toLowerCase())"></span></td>
+                          <td x-text="row.score ?? '—'"></td>
+                          <td x-text="(row.sources||[]).join(', ')"></td>
+                          <td x-text="row.description"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </template>
+            <template x-if="!vulnCompLoading && vulnCompProduct.trim() && !vulnCompResults.length">
+              <div class="empty" x-text="t('vulndb_comp_empty')"></div>
+            </template>
+
+            <h3 x-text="t('vulndb_curated_heading')" style="margin-top:20px"></h3>
             <template x-if="vulnDBRows.length">
               <div class="table-wrap">
                 <table class="bins">
@@ -3289,6 +3373,22 @@ const I18N = {
   vulndb_cve_count_label:   { en: "CVE entries in the local synced database", zh: "本地已同步数据库中的 CVE 条目数" },
   vulndb_cve_count_hint:    { en: "Too many to list individually (often 10,000s–100,000s per source) — matched against your scan's actual components instead of browsed here.",
                               zh: "数量太多无法逐条列出(每个数据源常有数万到数十万条)——请通过实际扫描来匹配,而不是在此逐条浏览。" },
+  vulndb_search_heading:    { en: "Search by CVE number or keyword",     zh: "按 CVE 编号或关键字搜索" },
+  vulndb_search_placeholder:{ en: "e.g. CVE-2021-44228, or a keyword like \"log4j\"", zh: "例如 CVE-2021-44228,或关键字如“log4j”" },
+  vulndb_search_btn:        { en: "Search",                              zh: "搜索" },
+  vulndb_search_empty:      { en: "No matches.",                        zh: "没有匹配结果。" },
+  vulndb_search_truncated:  { en: "More matches exist — refine your search to narrow it down.",
+                              zh: "还有更多匹配结果——请缩小搜索范围。" },
+  vulndb_comp_heading:      { en: "Search by component / version",       zh: "按组件 / 版本搜索" },
+  vulndb_comp_product:      { en: "Component (e.g. openssl)",             zh: "组件名(如 openssl)" },
+  vulndb_comp_version:      { en: "Version (optional)",                  zh: "版本号(可选)" },
+  vulndb_comp_vendor:       { en: "Vendor (optional)",                   zh: "厂商(可选,用于缩小范围)" },
+  vulndb_comp_btn:          { en: "Find CVEs",                           zh: "查找 CVE" },
+  vulndb_comp_empty:        { en: "No matches.",                        zh: "没有匹配结果。" },
+  vulndb_comp_truncated:    { en: "More matches exist — a version narrows this down.",
+                              zh: "还有更多匹配结果——填写版本号可缩小范围。" },
+  th_cve_sources:           { en: "Source(s)",                          zh: "数据源" },
+  th_cve_score:             { en: "Score",                              zh: "评分" },
   th_severity:          { en: "Severity",                            zh: "严重度" },
   th_affected_versions: { en: "Affected versions",                   zh: "受影响版本" },
   th_summary:           { en: "Summary",                             zh: "概述" },
@@ -4140,6 +4240,9 @@ function app() {
     ARCH_PALETTE: ["#4285F4","#DB4437","#F4A000","#0F9D58","#AB47BC","#00ACC1",
                    "#FF7043","#9E9D24","#5C6BC0","#00796B","#C2185B","#795548"],
     showVulnDB: true, vulnDB: null, vulnDBLoading: false, vulnDBCheckerFilter: "",
+    vulnSearchQuery: "", vulnSearchResults: [], vulnSearchLoading: false, vulnSearchTruncated: false,
+    vulnCompProduct: "", vulnCompVersion: "", vulnCompVendor: "",
+    vulnCompResults: [], vulnCompLoading: false, vulnCompTruncated: false,
     showSensitiveDict: false,
     showAISettings: false,
     aiProviders: [], aiSelectedProviderId: "", aiAnalysis: null, aiRunning: false, aiStreaming: false, aiError: "",
@@ -5158,6 +5261,41 @@ function app() {
       if (!this.showVulnDB) return;
       this.closeSSE(); this.compareMode = false; this.showSensitiveDict = false;
       this.loadVulnDB();
+    },
+    // CVE-database tab's search box: by CVE number (exact/prefix) or a
+    // keyword in the description. Independent of any scan -- queries the
+    // locally synced cve-bin-tool database directly (see
+    // ifda/vuln/cve_bin_tool.py search_cve()).
+    async searchVulnCVE() {
+      const q = this.vulnSearchQuery.trim();
+      if (!q) { this.vulnSearchResults = []; this.vulnSearchTruncated = false; return; }
+      this.vulnSearchLoading = true;
+      try {
+        const r = await this.apiFetch("/api/vulndb/search?q=" + encodeURIComponent(q) + "&limit=50");
+        const d = r.ok ? await r.json() : { results: [], truncated: false };
+        this.vulnSearchResults = d.results || [];
+        this.vulnSearchTruncated = !!d.truncated;
+      } catch (e) { this.vulnSearchResults = []; this.vulnSearchTruncated = false; }
+      finally { this.vulnSearchLoading = false; }
+    },
+    // CVE-database tab's "search by component/version" box: finds CVEs
+    // whose cve_range rows match the product (and, if given, the version --
+    // compared against version ranges the same way cve-bin-tool's own
+    // scanner does, not a naive string match). See search_by_component().
+    async searchVulnComponent() {
+      const product = this.vulnCompProduct.trim();
+      if (!product) { this.vulnCompResults = []; this.vulnCompTruncated = false; return; }
+      this.vulnCompLoading = true;
+      try {
+        const params = new URLSearchParams({ product, limit: "200" });
+        if (this.vulnCompVersion.trim()) params.set("version", this.vulnCompVersion.trim());
+        if (this.vulnCompVendor.trim()) params.set("vendor", this.vulnCompVendor.trim());
+        const r = await this.apiFetch("/api/vulndb/component?" + params.toString());
+        const d = r.ok ? await r.json() : { results: [], truncated: false };
+        this.vulnCompResults = d.results || [];
+        this.vulnCompTruncated = !!d.truncated;
+      } catch (e) { this.vulnCompResults = []; this.vulnCompTruncated = false; }
+      finally { this.vulnCompLoading = false; }
     },
     // Standalone dictionary management (FR-INV-4), independent of any scan —
     // previously the add/remove/reset controls only existed inside a loaded
