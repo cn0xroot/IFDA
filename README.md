@@ -38,13 +38,6 @@ The Chinese UI is shown in
 | [![Searching for a binary and focusing its one-hop neighborhood](docs/screenshots/depgraph-focus-en.png)](docs/screenshots/depgraph-focus-en.png) | [![Detail panel listing a node's dependencies, dependents and config references](docs/screenshots/depgraph-detail-en.png)](docs/screenshots/depgraph-detail-en.png) |
 | Searching focuses a node and everything one edge away; the rest of the graph dims out of the way. | The detail panel lists every one-hop neighbor grouped as depends on / depended on by / reads / read by / contains / located in, each with its real path. |
 
-| Components, with every linked CVE |
-|---|
-| The Components view lists every detected third-party library and version (SBOM-style) with every CVE matched against it, linked out to the CVE database tab. **These are cve-bin-tool's version-based matches — a CVE listed here is not confirmed to actually affect this build; verify each one manually before acting on it.** |
-| [![Component list, part 1 — each detected third-party library/version with every CVE linked to it](docs/screenshots/components-cves-1-en.png)](docs/screenshots/components-cves-1-en.png) |
-| [![Component list, part 2](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
-| [![Component list, part 3](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
-
 **Function call graph.** Per binary, not per firmware — open it from
 **Inventory → Binaries**, the **Fns** column: click a binary's function
 count there (it's a link whenever the binary has any recognized
@@ -62,6 +55,13 @@ graph) and focuses it plus everything it calls.
 |---|
 | [![main() focused, with its outgoing calls listed in the detail panel](docs/screenshots/callgraph-focus-en.png)](docs/screenshots/callgraph-focus-en.png) |
 | Focusing `main` highlights everything it calls and lists each one in the detail panel — here, a Qt application's entry point constructing its app object, loading, then tearing down on exit. |
+
+| Components, with every linked CVE |
+|---|
+| The Components view lists every detected third-party library and version (SBOM-style) with every CVE matched against it, linked out to the CVE database tab. **These are cve-bin-tool's version-based matches — a CVE listed here is not confirmed to actually affect this build; verify each one manually before acting on it.** |
+| [![Component list, part 1 — each detected third-party library/version with every CVE linked to it](docs/screenshots/components-cves-1-en.png)](docs/screenshots/components-cves-1-en.png) |
+| [![Component list, part 2](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
+| [![Component list, part 3](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
 
 ## Iteration 1 scope
 

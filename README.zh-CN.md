@@ -35,13 +35,6 @@ Web UI 随 Go 服务层（`service/`）一起提供，全程中英双语——�
 | [![搜索一个二进制并聚焦它的一跳邻域](docs/screenshots/depgraph-focus-en.png)](docs/screenshots/depgraph-focus-en.png) | [![详情面板列出一个节点的依赖、被依赖关系与配置引用](docs/screenshots/depgraph-detail-en.png)](docs/screenshots/depgraph-detail-en.png) |
 | 搜索会聚焦一个节点以及一跳之内的所有邻居;图的其余部分淡出。 | 详情面板按依赖 / 被依赖 / 读取 / 被读取 / 包含 / 位于分组列出每个一跳邻居,并带真实路径。 |
 
-| 组件清单,附每个组件关联的 CVE |
-|---|
-| Components 视图以类似 SBOM 的形式列出每个检测到的第三方库和版本,附匹配到的全部 CVE,可点击跳转到 CVE 数据库标签页。**这些是 cve-bin-tool 按版本号匹配出来的结果,列出的 CVE 不代表确认对这次构建真实存在影响,采取行动前请逐条人工审核确认。** |
-| [![组件清单,第 1 部分——每个检测到的第三方库/版本,附关联的全部 CVE](docs/screenshots/components-cves-1-en.png)](docs/screenshots/components-cves-1-en.png) |
-| [![组件清单,第 2 部分](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
-| [![组件清单,第 3 部分](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
-
 **函数调用关系图。** 这是按单个二进制查看的,不是整个固件——入口在
 **清单 → 二进制**,**函数数** 列:只要某个二进制识别出了函数,这一列的
 数字就是个链接,点击即可打开它的函数调用关系图。大型二进制同样会按连接度
@@ -57,6 +50,13 @@ Web UI 随 Go 服务层（`service/`）一起提供，全程中英双语——�
 |---|
 | [![聚焦 main() 后,它调用的函数都列在详情面板里](docs/screenshots/callgraph-focus-en.png)](docs/screenshots/callgraph-focus-en.png) |
 | 聚焦 `main` 会高亮它调用的一切,并在详情面板里逐条列出——这里是一个 Qt 应用的入口:构造 app 对象、加载,退出前再析构。 |
+
+| 组件清单,附每个组件关联的 CVE |
+|---|
+| Components 视图以类似 SBOM 的形式列出每个检测到的第三方库和版本,附匹配到的全部 CVE,可点击跳转到 CVE 数据库标签页。**这些是 cve-bin-tool 按版本号匹配出来的结果,列出的 CVE 不代表确认对这次构建真实存在影响,采取行动前请逐条人工审核确认。** |
+| [![组件清单,第 1 部分——每个检测到的第三方库/版本,附关联的全部 CVE](docs/screenshots/components-cves-1-en.png)](docs/screenshots/components-cves-1-en.png) |
+| [![组件清单,第 2 部分](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
+| [![组件清单,第 3 部分](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
 
 ## 第一迭代范围
 
