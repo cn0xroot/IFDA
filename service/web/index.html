@@ -167,8 +167,14 @@
         color:var(--accent-h); text-transform:uppercase; }
 
   main { display:grid; grid-template-columns:340px 1fr; height:calc(100vh - 56px); }
-  .left { border-right:1px solid var(--line); overflow-y:auto; background:var(--bg); }
-  .right { overflow-y:auto; display:flex; flex-direction:column; }
+  /* min-height:0 on both grid children: without it, a grid item's auto
+     min-size is its content's intrinsic height, so a long process log or
+     job list can stretch .left/.right (and with them, body) taller than
+     the viewport instead of scrolling inside their own overflow-y -- the
+     fixed 56px header and whichever side isn't scrolling then get carried
+     off-screen by that outer page scroll. */
+  .left { border-right:1px solid var(--line); overflow-y:auto; background:var(--bg); min-height:0; }
+  .right { overflow-y:auto; display:flex; flex-direction:column; min-height:0; }
 
   input, select, button { font:inherit; }
   input[type=text], input[type=number], input[type=password], select { background:var(--panel); border:1px solid var(--line);
@@ -1553,7 +1559,8 @@
 
     <template x-if="!showVulnDB && !showSensitiveDict && !compareMode && selJob && selJob.status!=='completed'">
       <div>
-        <h2 x-text="selJob.target"></h2>
+      <div class="distro">
+        <h2 style="margin:0 0 8px" x-text="selJob.target"></h2>
         <p><span x-text="t('status_label')"></span> <span class="badge" :class="selJob.status" x-text="tStatus(selJob.status)"></span></p>
         <div class="bar" style="max-width:420px"><span :style="`width:${selJob.progress}%`"></span></div>
         <p class="meta">
@@ -1734,6 +1741,7 @@
           <button x-show="selJob.status==='paused'" @click="resumeJob(selJob.id)" x-text="t('btn_resume')"></button>
           <button class="ghost" @click="stopJob(selJob.id)" x-text="t('btn_stop')"></button>
         </div>
+      </div>
         <template x-if="Object.keys(archChartCounts).length">
           <div class="distro" style="margin-top:18px">
             <h3 x-text="t('live_arch_h')"></h3>
@@ -1766,18 +1774,20 @@
             </div>
           </div>
         </template>
-        <h3 style="margin-top:22px" x-text="t('process_log')"></h3>
-        <template x-if="!(selJob.log&&selJob.log.length)"><div class="empty" style="margin-top:12px" x-text="t('no_log_yet')"></div></template>
-        <div class="proclog" x-show="selJob.log&&selJob.log.length" x-ref="proclog"
-             x-effect="selJob && selJob.log && selJob.log.length && $nextTick(() => { $refs.proclog.scrollTop = $refs.proclog.scrollHeight })">
-          <template x-for="(e,i) in (selJob.log||[])" :key="i">
-            <div class="logrow">
-              <span class="lt" x-text="logTime(e.time)"></span>
-              <span class="ls" x-text="e.stage"></span>
-              <span class="ld" x-text="e.detail"></span>
-              <span class="lp" x-text="e.pct+'%'"></span>
-            </div>
-          </template>
+        <div class="distro" style="margin-top:18px">
+          <h3 x-text="t('process_log')"></h3>
+          <template x-if="!(selJob.log&&selJob.log.length)"><div class="empty" x-text="t('no_log_yet')"></div></template>
+          <div class="proclog" x-show="selJob.log&&selJob.log.length" x-ref="proclog"
+               x-effect="selJob && selJob.log && selJob.log.length && $nextTick(() => { $refs.proclog.scrollTop = $refs.proclog.scrollHeight })">
+            <template x-for="(e,i) in (selJob.log||[])" :key="i">
+              <div class="logrow">
+                <span class="lt" x-text="logTime(e.time)"></span>
+                <span class="ls" x-text="e.stage"></span>
+                <span class="ld" x-text="e.detail"></span>
+                <span class="lp" x-text="e.pct+'%'"></span>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
     </template>
