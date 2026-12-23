@@ -89,6 +89,8 @@ _reexec_with_working_interpreter()
 
 sys.path.insert(0, str(REPO_ROOT))
 import ifda.vuln._nvd_patch  # noqa: F401 -- side-effect patch, see that module
+import ifda.vuln._osv_patch  # noqa: F401 -- side-effect patch, see that module
+import ifda.vuln._epss_patch  # noqa: F401 -- side-effect patch, see that module
 from cve_bin_tool.cli import main as cve_bin_tool_main
 from cve_bin_tool.cvedb import CVEDB
 from ifda.vuln.cve_bin_tool import db_stats
