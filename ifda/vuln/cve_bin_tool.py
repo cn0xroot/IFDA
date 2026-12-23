@@ -160,12 +160,21 @@ def _cve_db_connection():
 
 
 _CVE_ID_RE = None  # set on first use, see search_cve()
+_CVE_BARE_ID_RE = None  # "2021-44228" with the "CVE-" prefix left off
 
 
 def search_cve(query: str, limit: int = 50) -> dict:
     """Look up CVEs in the local synced database by exact/prefix CVE number
-    (e.g. "CVE-2021-44228" or "CVE-2021-4422") or, failing that, a keyword
-    substring match against the description.
+    (e.g. "CVE-2021-44228", "CVE-2021-4422", or the bare "2021-44228" with
+    the "CVE-" prefix left off) or, failing that, a keyword substring match
+    against the description.
+
+    The bare-number case matters: without it, a query like "2026-98232"
+    doesn't match the `^CVE-...` exact-id pattern, so it falls through to
+    the keyword path and does a `description LIKE '%2026-98232%'` -- which
+    can surface an unrelated advisory that merely *mentions* that CVE
+    number in its own text (e.g. a distro advisory cross-referencing it)
+    instead of the CVE itself, with no indication anything went wrong.
 
     One CVE can have a row per data_source (NVD/OSV/...) with slightly
     different descriptions/scores; rows are merged into one result per CVE
@@ -174,11 +183,12 @@ def search_cve(query: str, limit: int = 50) -> dict:
     error) if cve-bin-tool isn't installed/synced, so callers can render
     "no matches" the same way for both cases.
     """
-    global _CVE_ID_RE
+    global _CVE_ID_RE, _CVE_BARE_ID_RE
     if _CVE_ID_RE is None:
         import re
 
         _CVE_ID_RE = re.compile(r"^CVE-\d{4}-\d+$", re.IGNORECASE)
+        _CVE_BARE_ID_RE = re.compile(r"^\d{4}-\d+$")
 
     conn = _cve_db_connection()
     if conn is None:
@@ -189,14 +199,22 @@ def search_cve(query: str, limit: int = 50) -> dict:
         return {"results": [], "truncated": False}
 
     cur = conn.cursor()
-    if _CVE_ID_RE.match(q):
+    exact_id = q if _CVE_ID_RE.match(q) else (
+        f"CVE-{q}" if _CVE_BARE_ID_RE.match(q) else None
+    )
+    rows = []
+    if exact_id is not None:
         cur.execute(
             "SELECT cve_number, severity, score, cvss_version, cvss_vector, "
             "data_source, last_modified, description FROM cve_severity "
             "WHERE cve_number = ? COLLATE NOCASE ORDER BY cve_number",
-            (q,),
+            (exact_id,),
         )
-    else:
+        rows = cur.fetchall()
+
+    if not rows:
+        # Either not shaped like a CVE id, or a well-formed id that just
+        # isn't in the database -- try it as a keyword either way.
         like = f"%{q}%"
         cur.execute(
             "SELECT cve_number, severity, score, cvss_version, cvss_vector, "
@@ -205,7 +223,7 @@ def search_cve(query: str, limit: int = 50) -> dict:
             "ORDER BY score DESC LIMIT ?",
             (f"{q}%", like, limit * 4),  # over-fetch: several rows merge into one CVE
         )
-    rows = cur.fetchall()
+        rows = cur.fetchall()
     conn.close()
 
     merged: dict[str, dict] = {}
