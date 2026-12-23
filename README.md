@@ -45,6 +45,24 @@ The Chinese UI is shown in
 | [![Component list, part 2](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
 | [![Component list, part 3](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
 
+**Function call graph.** Per binary, not per firmware — open it from
+**Inventory → Binaries**, the **Fns** column: click a binary's function
+count there (it's a link whenever the binary has any recognized
+functions) to open its call graph. Large binaries are capped at the
+best-connected functions, same reasoning as the dependency graph above;
+the search box finds any function by name (even ones trimmed from the
+graph) and focuses it plus everything it calls.
+
+| Call graph overview | Searching for a function |
+|---|---|
+| [![Call graph for a real-world binary with thousands of functions, capped at the best-connected ones](docs/screenshots/callgraph-overview-en.png)](docs/screenshots/callgraph-overview-en.png) | [![Searching the call graph for "main"](docs/screenshots/callgraph-search-en.png)](docs/screenshots/callgraph-search-en.png) |
+| A large real binary's call graph — thousands of functions, laid out force-directed like the dependency graph. | The search box matches on name and lists every hit, including functions outside the capped/rendered set. |
+
+| Focused function detail |
+|---|
+| [![main() focused, with its outgoing calls listed in the detail panel](docs/screenshots/callgraph-focus-en.png)](docs/screenshots/callgraph-focus-en.png) |
+| Focusing `main` highlights everything it calls and lists each one in the detail panel — here, a Qt application's entry point constructing its app object, loading, then tearing down on exit. |
+
 ## Iteration 1 scope
 
 Per the agreed plan, the first iteration delivers **binary reverse engineering

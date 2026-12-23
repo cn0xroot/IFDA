@@ -42,6 +42,22 @@ Web UI 随 Go 服务层（`service/`）一起提供，全程中英双语——�
 | [![组件清单,第 2 部分](docs/screenshots/components-cves-2-en.png)](docs/screenshots/components-cves-2-en.png) |
 | [![组件清单,第 3 部分](docs/screenshots/components-cves-3-en.png)](docs/screenshots/components-cves-3-en.png) |
 
+**函数调用关系图。** 这是按单个二进制查看的,不是整个固件——入口在
+**Inventory → Binaries**,**Fns** 列:只要某个二进制识别出了函数,这一列的
+数字就是个链接,点击即可打开它的函数调用关系图。大型二进制同样会按连接度
+封顶,道理和上面的依赖关系图一样;搜索框可以按名字找到任意函数(哪怕是被
+裁掉、没画出来的),并聚焦显示它和它调用的一切。
+
+| 调用关系图总览 | 搜索函数 |
+|---|---|
+| [![一个真实大型二进制(数千个函数)的调用关系图,按连接度封顶显示](docs/screenshots/callgraph-overview-en.png)](docs/screenshots/callgraph-overview-en.png) | [![在调用关系图里搜索 "main"](docs/screenshots/callgraph-search-en.png)](docs/screenshots/callgraph-search-en.png) |
+| 一个真实大型二进制的调用关系图——数千个函数,和依赖关系图一样用力导向布局。 | 搜索框按名字匹配,列出每个命中项,包括封顶/渲染范围之外的函数。 |
+
+| 聚焦某个函数的详情 |
+|---|
+| [![聚焦 main() 后,它调用的函数都列在详情面板里](docs/screenshots/callgraph-focus-en.png)](docs/screenshots/callgraph-focus-en.png) |
+| 聚焦 `main` 会高亮它调用的一切,并在详情面板里逐条列出——这里是一个 Qt 应用的入口:构造 app 对象、加载,退出前再析构。 |
+
 ## 第一迭代范围
 
 按照既定计划，第一迭代交付**二进制逆向工程（FR-RE）**和**漏洞发现（FR-VUL）**。默认摄取与解包
