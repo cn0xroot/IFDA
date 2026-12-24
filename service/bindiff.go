@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -92,7 +93,18 @@ func (a *API) getBinaryDiff(w http.ResponseWriter, r *http.Request) {
 	cmd.Dir = a.coreDir
 	out, err := cmd.Output()
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "bindiff failed: "+err.Error())
+		// _cmd_bindiff (ifda/cli.py) always exits 0 and prints its
+		// {"available": false, "reason": ...} JSON on a handled failure, so
+		// reaching here means python3/the ifda module itself didn't run at
+		// all -- stderr (which exec.Cmd.Output populates on *exec.ExitError)
+		// has the actual traceback; err.Error() alone is just "exit status N".
+		msg := err.Error()
+		if ee, ok := err.(*exec.ExitError); ok {
+			if stderr := strings.TrimSpace(string(ee.Stderr)); stderr != "" {
+				msg = stderr
+			}
+		}
+		writeErr(w, http.StatusInternalServerError, "bindiff failed: "+msg)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

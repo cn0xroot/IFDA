@@ -78,6 +78,16 @@ func TestGetBinaryDiffMixedJobFields(t *testing.T) {
 
 // No job_a/job_b at all (compareBinaries' use case, binarycompare.go) skips
 // the completed-job check entirely and goes straight to the two paths.
+//
+// The "binary" on disk is 4 bytes of garbage, not a real ELF, so Ghidra's
+// headless export fails and ifda/re/bindiff.py's diff_binaries() degrades
+// per NFR-USE-1: {"available": false, "reason": "BinExport failed for ..."}.
+// That is a *handled* outcome, not a crash -- ifda.cli's bindiff subcommand
+// exits 0 and this handler forwards the JSON as-is, so the right status is
+// 200, same as every other degraded-but-not-broken result in this codebase.
+// A real success/failure split in `available` is covered by
+// ifda/re/bindiff.py's own test suite, including a live end-to-end run
+// gated by IFDA_GHIDRA_TEST=1.
 func TestGetBinaryDiffNoJobsAttemptsSubprocess(t *testing.T) {
 	api, _, _ := newTestAPI(t)
 	real := filepath.Join(t.TempDir(), "bin")
@@ -88,19 +98,13 @@ func TestGetBinaryDiffNoJobsAttemptsSubprocess(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/compare/binary-diff", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	api.getBinaryDiff(w, req)
-	if w.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want %d (coreDir has no ifda package in this test); body=%s",
-			w.Code, http.StatusInternalServerError, w.Body.String())
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"available": false`) {
+		t.Errorf("status = %d, want 200 with available:false; body=%s", w.Code, w.Body.String())
 	}
 }
 
-// With both jobs completed and both paths real files, the handler shells
-// out to `python3 -m ifda.cli bindiff`; newTestAPI's coreDir is a bare
-// temp dir with no ifda package in it, so this can't reach a real success
-// response here (that path is covered by ifda/re/bindiff.py's own test
-// suite, including a live end-to-end run gated by IFDA_GHIDRA_TEST=1) --
-// this just confirms the handler gets as far as actually invoking the
-// subprocess and reports its failure as a clean 500, not a panic/hang.
+// Same as above with both jobs completed, exercising the other field-
+// validation branch ahead of the same subprocess call.
 func TestGetBinaryDiffAttemptsSubprocess(t *testing.T) {
 	api, store, _ := newTestAPI(t)
 	jobA := store.Create("/bin/ls", false, false)
@@ -117,8 +121,7 @@ func TestGetBinaryDiffAttemptsSubprocess(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/compare/binary-diff", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	api.getBinaryDiff(w, req)
-	if w.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want %d (coreDir has no ifda package in this test); body=%s",
-			w.Code, http.StatusInternalServerError, w.Body.String())
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"available": false`) {
+		t.Errorf("status = %d, want 200 with available:false; body=%s", w.Code, w.Body.String())
 	}
 }

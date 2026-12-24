@@ -163,13 +163,21 @@ def _cmd_bindiff(args) -> int:
     "deep dive on one binary" step -- shelled out to the same way chart/
     vulndb are, since this needs the Python-side Ghidra/BinDiff wrapper, not
     anything Go can do on its own."""
+    # diff_binaries() never raises -- {"available": False, "reason": ...} is
+    # its normal, fully-described outcome for a missing dependency or a
+    # failed export/diff, same contract as every other optional-dependency
+    # result elsewhere in this file (_cmd_analyze's --decompile, etc). Exit
+    # 0 whenever that JSON made it to stdout, same as every other subcommand
+    # below: the caller (service/bindiff.go) reads `available`/`reason` out
+    # of the body, not the exit code, and a nonzero exit here used to make
+    # it discard that body entirely and report a bare "exit status 1".
     result = diff_binaries(args.binary_a, args.binary_b)
     if args.json:
         with open(args.json, "w") as fh:
             json.dump(result, fh)
     else:
         print(json.dumps(result))
-    return 0 if result.get("available") else 1
+    return 0
 
 
 def _cmd_binary_compare(args) -> int:
