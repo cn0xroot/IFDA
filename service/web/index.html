@@ -262,7 +262,7 @@
   .sev-crit{color:var(--crit)} .sev-high{color:var(--high)} .sev-med{color:var(--med)}
   .sev-low{color:var(--low)} .sev-info{color:var(--info)}
   .bg-crit{background:var(--crit)} .bg-high{background:var(--high)} .bg-med{background:var(--med)}
-  .bg-low{background:var(--low)} .bg-info{background:var(--info)}
+  .bg-low{background:var(--low)} .bg-info{background:var(--info)} .bg-unknown{background:var(--dim)}
 
   /* ---- tabs ----
      Eleven top-level tabs did not fit at 1600px: Services was clipped and AI
@@ -878,7 +878,7 @@
       <div class="mcpUrlRow">
         <span class="meta" style="margin:0" x-text="t('mcp_server_url_label') + ':'"></span>
         <code class="mono" x-text="mcpServerURL()"></code>
-        <button class="ghost sm" @click="copyMCPText(mcpServerURL())" x-text="t('btn_copy')"></button>
+        <button class="ghost sm" @click="copyMCPText(mcpServerURL(), 'url')" x-text="mcpCopiedKey==='url' ? t('mcp_copied') : t('btn_copy')"></button>
       </div>
 
       <template x-if="!mcpTokens.length">
@@ -908,11 +908,11 @@
         <p class="sev-crit" x-text="t('mcp_token_once_warning')"></p>
         <div class="mcpUrlRow">
           <code class="mono" x-text="mcpNewToken"></code>
-          <button class="ghost sm" @click="copyMCPText(mcpNewToken)" x-text="t('btn_copy')"></button>
+          <button class="ghost sm" @click="copyMCPText(mcpNewToken, 'token')" x-text="mcpCopiedKey==='token' ? t('mcp_copied') : t('btn_copy')"></button>
           <button class="ghost sm" @click="mcpNewToken=''" x-text="t('btn_close')"></button>
         </div>
         <pre class="mcpConfigSnippet" x-text="mcpConfigSnippet()"></pre>
-        <button class="ghost sm" @click="copyMCPText(mcpConfigSnippet())" x-text="t('btn_mcp_copy_config')"></button>
+        <button class="ghost sm" @click="copyMCPText(mcpConfigSnippet(), 'config')" x-text="mcpCopiedKey==='config' ? t('mcp_copied') : t('btn_mcp_copy_config')"></button>
       </div>
     </div>
   </div>
@@ -2964,7 +2964,7 @@
 <script src="/vendor/alpine.min.js" defer></script>
 <script>
 const SEVS = ["critical","high","medium","low","info"];
-const SHORT = {critical:"crit",high:"high",medium:"med",low:"low",info:"info"};
+const SHORT = {critical:"crit",high:"high",medium:"med",low:"low",info:"info",unknown:"unknown"};
 // The six inventory views and the two string views used to be top-level tabs;
 // they are now children of one primary tab each, and these keep the parent lit.
 const INVENTORY_TABS = ["binaries","scripts","components","files","busybox","services","depgraph"];
@@ -3255,6 +3255,8 @@ const I18N = {
   mcp_token_once_warning: { en: "Copy this now — it will not be shown again.", zh: "请立即复制——关闭后将无法再次查看。" },
   btn_mcp_copy_config:  { en: "Copy client config",                      zh: "复制客户端配置" },
   btn_copy:             { en: "Copy",                                    zh: "复制" },
+  mcp_copied:           { en: "Copied",                                  zh: "已复制" },
+  mcp_copy_failed:      { en: "Copy failed — please select and copy manually.", zh: "复制失败——请手动选中复制。" },
   btn_revoke:           { en: "Revoke",                                  zh: "吊销" },
   mcp_confirm_revoke:   { en: "Revoke MCP token",                        zh: "确定吊销 MCP Token" },
   btn_edit:             { en: "Edit",                                   zh: "编辑" },
@@ -3311,6 +3313,7 @@ const I18N = {
   sev_medium:           { en: "medium",                               zh: "中危" },
   sev_low:              { en: "low",                                  zh: "低危" },
   sev_info:             { en: "info",                                 zh: "提示" },
+  sev_unknown:          { en: "unknown",                              zh: "未知" },
   status_queued:        { en: "queued",                               zh: "排队中" },
   status_running:       { en: "running",                              zh: "运行中" },
   status_completed:     { en: "completed",                            zh: "已完成" },
@@ -4246,7 +4249,7 @@ function app() {
     showSensitiveDict: false,
     showAISettings: false,
     aiProviders: [], aiSelectedProviderId: "", aiAnalysis: null, aiRunning: false, aiStreaming: false, aiError: "",
-    mcpTokens: [], mcpNewTokenName: "", mcpCreatingToken: false, mcpNewToken: "",
+    mcpTokens: [], mcpNewTokenName: "", mcpCreatingToken: false, mcpNewToken: "", mcpCopiedKey: "",
     aiFormOpen: false, aiForm: { id: "", name: "", host: "", api_key: "", model: "", kind: "openai", max_tokens: 8192 },
     aiFormModels: [], aiFormFetching: false, aiFormError: "",
     aiTesting: {}, aiTestResults: {}, aiPollTimer: null, aiToolActivity: [],
@@ -5364,8 +5367,35 @@ function app() {
           headers: { Authorization: "Bearer " + (this.mcpNewToken || "<YOUR_TOKEN>") } } }
       }, null, 2);
     },
-    async copyMCPText(s) {
-      try { await navigator.clipboard.writeText(s); } catch (e) {}
+    async copyMCPText(s, key) {
+      // navigator.clipboard requires a secure context (HTTPS or localhost).
+      // This service is typically reached over plain HTTP on a LAN address
+      // (service/main.go uses http.ListenAndServe, no TLS), where the API is
+      // simply undefined -- so the old code's bare try/catch around
+      // .writeText() silently swallowed a TypeError on every click. Fall
+      // back to the legacy execCommand path, and surface real failures
+      // instead of doing nothing.
+      let ok = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(s); ok = true; } catch (e) {}
+      }
+      if (!ok) {
+        const ta = document.createElement("textarea");
+        ta.value = s;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { ok = document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+      if (ok) {
+        this.mcpCopiedKey = key;
+        setTimeout(() => { if (this.mcpCopiedKey === key) this.mcpCopiedKey = ""; }, 1500);
+      } else {
+        alert(this.t("mcp_copy_failed"));
+      }
     },
     newAIProvider() {
       this.aiForm = { id: "", name: "", host: "", api_key: "", model: "", kind: "openai", max_tokens: 8192 };
