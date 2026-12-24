@@ -532,6 +532,24 @@ particular do a noticeably better job of grounding the analysis in the actual
 call sites instead of hand-waving. Any gateway that speaks the OpenAI or
 Anthropic wire format will do — the link is just the one I've been using.
 
+### D. Reading scans from an external MCP client (optional)
+
+Completed scans can also be read by any MCP client (Claude Code, Claude
+Desktop, or anything else that speaks Streamable HTTP MCP) over a single
+`POST /api/mcp` endpoint — read-only, and scoped to jobs that have already
+finished: listing jobs, searching findings, reading init scripts/BusyBox
+audits, and walking the dependency graph. It's a companion to AI-assisted
+analysis above, not a replacement: that runs a one-shot agent loop against a
+provider configured inside IFDA, while MCP lets an external client you
+already use (one without shell/API access of its own) pull the same data
+into its own conversation on demand.
+
+Generate a token on the same **AI settings** page, below the provider list,
+under **MCP connection** — the panel gives you the server URL and a
+ready-to-paste client config snippet with the token already filled in. See
+[`mcp-usage-guide.md`](mcp-usage-guide.md) for the full tool list, usage
+examples, and troubleshooting.
+
 ### Output
 
 | Format | How | Contents |
